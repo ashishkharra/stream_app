@@ -1,0 +1,99 @@
+import { ResolutionPreset, SlotId, StreamProfile } from '../types/stream';
+
+export const DEFAULT_YOUTUBE_RTMPS_URL = 'rtmps://a.rtmps.youtube.com/live2';
+
+export const RESOLUTION_PRESETS: Record<
+  ResolutionPreset,
+  {
+    label: string;
+    width: number;
+    height: number;
+    fps: number;
+    bitrateKbps: number;
+    warning?: string;
+  }
+> = {
+  '720p30': {
+    label: '720p30 (Default)',
+    width: 1280,
+    height: 720,
+    fps: 30,
+    bitrateKbps: 3500,
+  },
+  '1080p30': {
+    label: '1080p30',
+    width: 1920,
+    height: 1080,
+    fps: 30,
+    bitrateKbps: 6000,
+    warning:
+      '1080p30 increases CPU/GPU heat and uplink demand. Devices may thermally throttle on cellular.',
+  },
+  '1080p60': {
+    label: '1080p60 (Hard Max)',
+    width: 1920,
+    height: 1080,
+    fps: 60,
+    bitrateKbps: 9000,
+    warning:
+      '1080p60 is the hard encoder cap. High thermal load and 9 Mbps uplink required; expect thermal throttling during long sessions.',
+  },
+};
+
+export function createDefaultProfile(id: SlotId): StreamProfile {
+  const slotNumber = id === 'slot1' ? 1 : id === 'slot2' ? 2 : 3;
+  return {
+    id,
+    label: `Slot ${slotNumber}`,
+    ingestUrl: DEFAULT_YOUTUBE_RTMPS_URL,
+    streamKey: '',
+    resolution: '720p30',
+    fps: 30,
+    bitrateKbps: 3500,
+    sourceMode: 'camera',
+  };
+}
+
+export function validateIngestUrl(url: string): string | null {
+  const trimmed = url.trim();
+  if (!trimmed) {
+    return 'Ingest URL is required.';
+  }
+  if (!trimmed.startsWith('rtmps://')) {
+    return 'Ingest URL must use TLS (rtmps://). Plain rtmp:// is blocked.';
+  }
+  const withoutScheme = trimmed.slice('rtmps://'.length);
+  const slashIdx = withoutScheme.indexOf('/');
+  if (slashIdx <= 0 || slashIdx === withoutScheme.length - 1) {
+    return 'Ingest URL must include host and application path (e.g. rtmps://a.rtmps.youtube.com/live2).';
+  }
+  if (/\s/.test(trimmed)) {
+    return 'Ingest URL cannot contain whitespace.';
+  }
+  return null;
+}
+
+export function validateStreamKey(key: string): string | null {
+  const trimmed = key.trim();
+  if (!trimmed) {
+    return 'Stream key is required.';
+  }
+  if (/\s/.test(trimmed)) {
+    return 'Stream key cannot contain spaces.';
+  }
+  if (trimmed.length < 4) {
+    return 'Stream key is too short.';
+  }
+  return null;
+}
+
+export function maskStreamKey(key: string): string {
+  const trimmed = key.trim();
+  if (!trimmed) {
+    return 'Not set';
+  }
+  if (trimmed.length <= 4) {
+    return '••••';
+  }
+  return `••••-••••-${trimmed.slice(-4)}`;
+}
