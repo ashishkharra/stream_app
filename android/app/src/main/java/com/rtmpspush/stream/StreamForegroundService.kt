@@ -171,7 +171,7 @@ class StreamForegroundService : Service() {
     )
 
     return NotificationCompat.Builder(this, CHANNEL_ID)
-      .setContentTitle("RTMPS Push")
+      .setContentTitle("PulseCast")
       .setContentText(statusText)
       .setSmallIcon(android.R.drawable.presence_video_online)
       .setOngoing(true)

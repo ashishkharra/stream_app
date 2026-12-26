@@ -69,7 +69,7 @@ export default function App() {
       <SafeAreaView style={styles.root}>
         <StatusBar barStyle="light-content" />
         <View style={styles.header}>
-          <Text style={styles.title}>RTMPS Push</Text>
+          <Text style={styles.title}>PulseCast</Text>
           <View style={styles.tabBar}>
             <Pressable
               onPress={() => setTab('studio')}
