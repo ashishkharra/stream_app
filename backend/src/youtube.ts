@@ -1,3 +1,4 @@
+import { Readable } from 'node:stream';
 import { google } from 'googleapis';
 import { config } from './config';
 
@@ -70,6 +71,8 @@ export async function createAndBindLiveBroadcast(params: {
   description: string;
   privacyStatus: PrivacyStatus;
   resolutionCap: ResolutionCap;
+  thumbnailBase64?: string;
+  thumbnailMimeType?: string;
 }): Promise<{
   broadcastId: string;
   watchUrl: string;
@@ -137,6 +140,22 @@ export async function createAndBindLiveBroadcast(params: {
     part: ['id', 'contentDetails'],
     streamId,
   });
+
+  if (params.thumbnailBase64) {
+    try {
+      const cleanBase64 = params.thumbnailBase64.replace(/^data:image\/\w+;base64,/, '');
+      const buf = Buffer.from(cleanBase64, 'base64');
+      await yt.thumbnails.set({
+        videoId: broadcastId,
+        media: {
+          mimeType: params.thumbnailMimeType || 'image/jpeg',
+          body: Readable.from(buf),
+        },
+      });
+    } catch {
+      // Non-fatal: continue broadcast even if thumbnail upload fails (e.g., unverified channel)
+    }
+  }
 
   const ingestUrl = rawAddress.startsWith('rtmps://')
     ? rawAddress

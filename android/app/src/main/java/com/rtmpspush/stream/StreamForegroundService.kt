@@ -30,6 +30,7 @@ class StreamForegroundService : Service() {
     const val EXTRA_FPS = "fps"
     const val EXTRA_BITRATE_KBPS = "bitrateKbps"
     const val EXTRA_SOURCE_MODE = "sourceMode"
+    const val EXTRA_ASPECT_RATIO = "aspectRatio"
     const val EXTRA_PROJECTION_RESULT_CODE = "projectionResultCode"
     const val EXTRA_PROJECTION_DATA = "projectionData"
   }
@@ -58,6 +59,7 @@ class StreamForegroundService : Service() {
         val fps = intent.getIntExtra(EXTRA_FPS, 30)
         val bitrateKbps = intent.getIntExtra(EXTRA_BITRATE_KBPS, 3500)
         val sourceMode = intent.getStringExtra(EXTRA_SOURCE_MODE) ?: "camera"
+        val aspectRatio = intent.getStringExtra(EXTRA_ASPECT_RATIO) ?: "16:9"
 
         val notification = buildNotification("Starting RTMPS stream...")
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -99,6 +101,7 @@ class StreamForegroundService : Service() {
             fps = fps,
             bitrateKbps = bitrateKbps,
             sourceMode = sourceMode,
+            aspectRatio = aspectRatio,
           ),
           mediaProjection,
         )

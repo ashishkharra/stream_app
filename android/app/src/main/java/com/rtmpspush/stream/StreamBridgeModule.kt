@@ -3,8 +3,12 @@ package com.rtmpspush.stream
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.media.projection.MediaProjectionManager
+import android.util.Base64
 import androidx.core.content.ContextCompat
+import java.io.ByteArrayOutputStream
 import com.facebook.react.bridge.ActivityEventListener
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.BaseActivityEventListener
@@ -22,10 +26,12 @@ class StreamBridgeModule(
   companion object {
     const val NAME = "StreamBridge"
     private const val MEDIA_PROJECTION_REQUEST_CODE = 9402
+    private const val IMAGE_PICK_REQUEST_CODE = 9403
   }
 
   private var pendingScreenProfile: ReadableMap? = null
   private var pendingScreenPromise: Promise? = null
+  private var pendingImagePromise: Promise? = null
   private var listenerCount = 0
 
   private val activityEventListener: ActivityEventListener =
@@ -36,6 +42,51 @@ class StreamBridgeModule(
         resultCode: Int,
         data: Intent?,
       ) {
+        if (requestCode == IMAGE_PICK_REQUEST_CODE) {
+          val promise = pendingImagePromise
+          pendingImagePromise = null
+          if (resultCode != Activity.RESULT_OK || data?.data == null) {
+            promise?.resolve(null)
+            return
+          }
+          try {
+            val uri = data.data!!
+            val stream = reactContext.contentResolver.openInputStream(uri)
+            val original = BitmapFactory.decodeStream(stream)
+            stream?.close()
+            if (original == null) {
+              promise?.reject("IMAGE_DECODE_FAILED", "Could not decode selected image.")
+              return
+            }
+            val maxDim = 1280
+            val scale = minOf(
+              1.0f,
+              maxDim.toFloat() / maxOf(original.width, original.height).toFloat(),
+            )
+            val scaled = if (scale < 1.0f) {
+              Bitmap.createScaledBitmap(
+                original,
+                (original.width * scale).toInt(),
+                (original.height * scale).toInt(),
+                true,
+              )
+            } else {
+              original
+            }
+            val baos = ByteArrayOutputStream()
+            scaled.compress(Bitmap.CompressFormat.JPEG, 85, baos)
+            val encoded = Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP)
+            val result = Arguments.createMap().apply {
+              putString("base64", encoded)
+              putString("mimeType", "image/jpeg")
+            }
+            promise?.resolve(result)
+          } catch (e: Exception) {
+            promise?.reject("IMAGE_PICK_ERROR", e.message ?: "Failed to read image.")
+          }
+          return
+        }
+
         if (requestCode != MEDIA_PROJECTION_REQUEST_CODE) return
 
         val profile = pendingScreenProfile
@@ -119,6 +170,24 @@ class StreamBridgeModule(
   }
 
   @ReactMethod
+  fun pickImageBase64(promise: Promise) {
+    val activity = reactContext.currentActivity
+    if (activity == null) {
+      promise.reject("NO_ACTIVITY", "Foreground activity is required to pick an image.")
+      return
+    }
+    pendingImagePromise = promise
+    val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
+      type = "image/*"
+      addCategory(Intent.CATEGORY_OPENABLE)
+    }
+    activity.startActivityForResult(
+      Intent.createChooser(intent, "Select Stream Thumbnail"),
+      IMAGE_PICK_REQUEST_CODE,
+    )
+  }
+
+  @ReactMethod
   fun addListener(eventName: String) {
     listenerCount += 1
   }
@@ -147,6 +216,10 @@ class StreamBridgeModule(
         if (profile.hasKey("bitrateKbps")) profile.getInt("bitrateKbps") else 3500,
       )
       putExtra(StreamForegroundService.EXTRA_SOURCE_MODE, profile.getString("sourceMode") ?: "camera")
+      putExtra(
+        StreamForegroundService.EXTRA_ASPECT_RATIO,
+        if (profile.hasKey("aspectRatio")) profile.getString("aspectRatio") ?: "16:9" else "16:9",
+      )
       if (projectionResultCode != null && projectionData != null) {
         putExtra(StreamForegroundService.EXTRA_PROJECTION_RESULT_CODE, projectionResultCode)
         putExtra(StreamForegroundService.EXTRA_PROJECTION_DATA, projectionData)

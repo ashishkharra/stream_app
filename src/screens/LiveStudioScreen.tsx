@@ -14,9 +14,15 @@ import {
   createYouTubeStream,
 } from '../services/backendApi';
 import { useStreamStore } from '../state/useStreamStore';
-import { PrivacyStatus, ResolutionPreset, SourceMode } from '../types/stream';
+import {
+  AspectRatio,
+  PrivacyStatus,
+  ResolutionPreset,
+  SourceMode,
+} from '../types/stream';
 import { requestStreamPermissions } from '../utils/permissions';
 import {
+  createDefaultProfile,
   RESOLUTION_PRESETS,
   validateIngestUrl,
   validateStreamKey,
@@ -28,6 +34,10 @@ interface LiveStudioScreenProps {
 
 const PRIVACY_OPTIONS: PrivacyStatus[] = ['unlisted', 'public', 'private'];
 const RESOLUTION_OPTIONS: ResolutionPreset[] = ['720p30', '1080p30', '1080p60'];
+const ASPECT_OPTIONS: { value: AspectRatio; label: string }[] = [
+  { value: '16:9', label: '16:9 Landscape' },
+  { value: '9:16', label: '9:16 Shorts (Vertical)' },
+];
 
 function formatDuration(totalSeconds: number): string {
   const hrs = Math.floor(totalSeconds / 3600);
@@ -47,6 +57,8 @@ export function LiveStudioScreen({ onOpenSlots }: LiveStudioScreenProps) {
   const streamTitle = useStreamStore(s => s.streamTitle);
   const streamDescription = useStreamStore(s => s.streamDescription);
   const privacyStatus = useStreamStore(s => s.privacyStatus);
+  const thumbnailBase64 = useStreamStore(s => s.thumbnailBase64);
+  const thumbnailMimeType = useStreamStore(s => s.thumbnailMimeType);
   const activeBroadcastId = useStreamStore(s => s.activeBroadcastId);
   const activeWatchUrl = useStreamStore(s => s.activeWatchUrl);
 
@@ -62,17 +74,23 @@ export function LiveStudioScreen({ onOpenSlots }: LiveStudioScreenProps) {
   const saveSlotProfile = useStreamStore(s => s.saveSlotProfile);
   const setSessionState = useStreamStore(s => s.setSessionState);
   const setStreamMeta = useStreamStore(s => s.setStreamMeta);
+  const setThumbnail = useStreamStore(s => s.setThumbnail);
   const setActiveBroadcast = useStreamStore(s => s.setActiveBroadcast);
 
   const [localError, setLocalError] = useState<string | null>(null);
   const [isProvisioning, setIsProvisioning] = useState(false);
 
-  const profile = profiles[activeSlotId];
+  const profile = profiles[activeSlotId] || createDefaultProfile(activeSlotId);
   const isStreaming = sessionState !== 'idle' && sessionState !== 'error';
 
   const handleSourceChange = async (sourceMode: SourceMode) => {
     if (isStreaming) return;
     await saveSlotProfile({ ...profile, sourceMode });
+  };
+
+  const handleAspectChange = async (aspectRatio: AspectRatio) => {
+    if (isStreaming) return;
+    await saveSlotProfile({ ...profile, aspectRatio });
   };
 
   const handlePresetChange = async (resolution: ResolutionPreset) => {
@@ -84,6 +102,21 @@ export function LiveStudioScreen({ onOpenSlots }: LiveStudioScreenProps) {
       fps: preset.fps,
       bitrateKbps: preset.bitrateKbps,
     });
+  };
+
+  const handlePickThumbnail = async () => {
+    if (isStreaming) return;
+    setLocalError(null);
+    try {
+      const picked = await StreamBridge.pickImageBase64();
+      if (picked?.base64) {
+        setThumbnail(picked.base64, picked.mimeType);
+      }
+    } catch (err) {
+      setLocalError(
+        err instanceof Error ? err.message : 'Failed to pick thumbnail image.',
+      );
+    }
   };
 
   const handleStartStop = async () => {
@@ -136,7 +169,7 @@ export function LiveStudioScreen({ onOpenSlots }: LiveStudioScreenProps) {
       return;
     }
     if (!accessToken || !appConfig.backendUrl) {
-      setLocalError('Sign in with Supabase and configure Backend URL in Account & Slots.');
+      setLocalError('Sign in first under Account & Slots.');
       return;
     }
 
@@ -149,11 +182,12 @@ export function LiveStudioScreen({ onOpenSlots }: LiveStudioScreenProps) {
         description: streamDescription.trim(),
         privacyStatus,
         resolutionCap: profile.resolution,
+        thumbnailBase64: thumbnailBase64 || undefined,
+        thumbnailMimeType: thumbnailMimeType || undefined,
       });
 
       setActiveBroadcast(created.broadcastId, created.watchUrl);
 
-      // Pass ingestUrl + streamKey directly to native encoder (never persisted to plain storage)
       await StreamBridge.startStream({
         ...profile,
         ingestUrl: created.ingestUrl,
@@ -194,7 +228,8 @@ export function LiveStudioScreen({ onOpenSlots }: LiveStudioScreenProps) {
               : youtubeChannels[activeSlotId] || 'YouTube Not Connected'}
           </Text>
           <Text style={styles.slotBannerSub}>
-            Cap: {profile.resolution} ({profile.bitrateKbps} kbps)
+            {profile.aspectRatio === '9:16' ? 'Shorts 9:16' : 'Landscape 16:9'} •{' '}
+            {profile.resolution} ({profile.bitrateKbps} kbps)
           </Text>
         </View>
         <Pressable onPress={onOpenSlots} disabled={isStreaming}>
@@ -249,6 +284,26 @@ export function LiveStudioScreen({ onOpenSlots }: LiveStudioScreenProps) {
                 </Pressable>
               );
             })}
+          </View>
+
+          <Text style={styles.fieldLabel}>Thumbnail (Optional)</Text>
+          <View style={styles.thumbRow}>
+            <Pressable
+              onPress={handlePickThumbnail}
+              disabled={isStreaming}
+              style={[styles.thumbBtn, isStreaming && styles.muted]}>
+              <Text style={styles.thumbBtnText}>
+                {thumbnailBase64 ? 'Thumbnail Ready ✓ (Change)' : 'Pick Thumbnail Image'}
+              </Text>
+            </Pressable>
+            {thumbnailBase64 ? (
+              <Pressable
+                onPress={() => setThumbnail(null, null)}
+                disabled={isStreaming}
+                style={styles.clearThumbBtn}>
+                <Text style={styles.clearThumbText}>Clear</Text>
+              </Pressable>
+            ) : null}
           </View>
         </View>
       ) : null}
@@ -325,6 +380,32 @@ export function LiveStudioScreen({ onOpenSlots }: LiveStudioScreenProps) {
           <Text style={styles.errorBannerText}>{localError || lastError}</Text>
         </View>
       )}
+
+      <Text style={styles.sectionLabel}>Aspect Ratio (Landscape / Shorts)</Text>
+      <View style={styles.toggleRow}>
+        {ASPECT_OPTIONS.map(opt => {
+          const active = (profile.aspectRatio || '16:9') === opt.value;
+          return (
+            <Pressable
+              key={opt.value}
+              disabled={isStreaming}
+              onPress={() => handleAspectChange(opt.value)}
+              style={[
+                styles.toggleBtn,
+                active && styles.toggleBtnActive,
+                isStreaming && styles.muted,
+              ]}>
+              <Text
+                style={[
+                  styles.toggleBtnText,
+                  active && styles.toggleBtnTextActive,
+                ]}>
+                {opt.label}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
 
       <Text style={styles.sectionLabel}>Capture Source</Text>
       <View style={styles.toggleRow}>
@@ -456,6 +537,26 @@ const styles = StyleSheet.create({
     fontSize: 14,
   },
   descInput: { minHeight: 56, textAlignVertical: 'top' },
+  thumbRow: { flexDirection: 'row', gap: 8, marginTop: 2 },
+  thumbBtn: {
+    flex: 1,
+    backgroundColor: '#182438',
+    borderColor: '#3B82F6',
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingVertical: 10,
+    alignItems: 'center',
+  },
+  thumbBtnText: { color: '#93C5FD', fontWeight: '600', fontSize: 13 },
+  clearThumbBtn: {
+    backgroundColor: '#3B181E',
+    borderColor: '#EF4444',
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingHorizontal: 14,
+    justifyContent: 'center',
+  },
+  clearThumbText: { color: '#FCA5A5', fontWeight: '700', fontSize: 12 },
   watchBox: {
     backgroundColor: '#0E291B',
     borderColor: '#10B981',

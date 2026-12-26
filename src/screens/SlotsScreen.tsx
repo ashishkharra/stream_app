@@ -12,20 +12,20 @@ import {
 } from 'react-native';
 import { buildGoogleConnectUrl } from '../services/backendApi';
 import { useStreamStore } from '../state/useStreamStore';
-import { AppConfig, SlotId, StreamProfile } from '../types/stream';
+import { AppConfig, StreamProfile } from '../types/stream';
 import {
+  createDefaultProfile,
   maskStreamKey,
   validateIngestUrl,
   validateStreamKey,
 } from '../utils/validation';
-
-const SLOTS: SlotId[] = ['slot1', 'slot2', 'slot3'];
 
 interface SlotsScreenProps {
   onOpenStudio: () => void;
 }
 
 export function SlotsScreen({ onOpenStudio }: SlotsScreenProps) {
+  const slotOrder = useStreamStore(s => s.slotOrder);
   const profiles = useStreamStore(s => s.profiles);
   const activeSlotId = useStreamStore(s => s.activeSlotId);
   const sessionState = useStreamStore(s => s.sessionState);
@@ -36,6 +36,8 @@ export function SlotsScreen({ onOpenStudio }: SlotsScreenProps) {
   const useManualKeyFallback = useStreamStore(s => s.useManualKeyFallback);
 
   const setActiveSlot = useStreamStore(s => s.setActiveSlot);
+  const addSlot = useStreamStore(s => s.addSlot);
+  const removeSlot = useStreamStore(s => s.removeSlot);
   const updateAppConfig = useStreamStore(s => s.updateAppConfig);
   const signInWithEmail = useStreamStore(s => s.signInWithEmail);
   const signOut = useStreamStore(s => s.signOut);
@@ -45,14 +47,16 @@ export function SlotsScreen({ onOpenStudio }: SlotsScreenProps) {
   const deleteSlotProfile = useStreamStore(s => s.deleteSlotProfile);
 
   const [configDraft, setConfigDraft] = useState<AppConfig>(appConfig);
-  const [showConfig, setShowConfig] = useState(!appConfig.backendUrl);
+  const [showConfig, setShowConfig] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [authStatusMsg, setAuthStatusMsg] = useState<string | null>(null);
   const [busyAuth, setBusyAuth] = useState(false);
 
+  const currentProfile =
+    profiles[activeSlotId] || createDefaultProfile(activeSlotId);
   const [showAdvancedManual, setShowAdvancedManual] = useState(useManualKeyFallback);
-  const [draft, setDraft] = useState<StreamProfile>(profiles[activeSlotId]);
+  const [draft, setDraft] = useState<StreamProfile>(currentProfile);
   const [showKey, setShowKey] = useState(false);
   const [manualMsg, setManualMsg] = useState<string | null>(null);
 
@@ -61,7 +65,7 @@ export function SlotsScreen({ onOpenStudio }: SlotsScreenProps) {
   }, [appConfig]);
 
   useEffect(() => {
-    setDraft(profiles[activeSlotId]);
+    setDraft(profiles[activeSlotId] || createDefaultProfile(activeSlotId));
     setShowKey(false);
     setManualMsg(null);
   }, [activeSlotId, profiles]);
@@ -72,13 +76,13 @@ export function SlotsScreen({ onOpenStudio }: SlotsScreenProps) {
 
   const handleSaveConfig = async () => {
     await updateAppConfig(configDraft);
-    setAuthStatusMsg('Server & Supabase config saved to Android Keystore.');
+    setAuthStatusMsg('Server & Supabase config updated.');
     setShowConfig(false);
   };
 
   const handleSignIn = async () => {
-    if (!email.trim() || !password) {
-      setAuthStatusMsg('Enter email and password.');
+    if (!email.trim() || password.length < 6) {
+      setAuthStatusMsg('Enter a valid email and password (min 6 chars).');
       return;
     }
     setBusyAuth(true);
@@ -86,7 +90,7 @@ export function SlotsScreen({ onOpenStudio }: SlotsScreenProps) {
     try {
       await signInWithEmail(email, password);
       setPassword('');
-      setAuthStatusMsg('Signed in with Supabase.');
+      setAuthStatusMsg('Signed in! Account ready.');
     } catch (err) {
       setAuthStatusMsg(err instanceof Error ? err.message : 'Sign-in failed.');
     } finally {
@@ -96,7 +100,7 @@ export function SlotsScreen({ onOpenStudio }: SlotsScreenProps) {
 
   const handleConnectYouTube = async () => {
     if (!accessToken || !appConfig.backendUrl) {
-      setAuthStatusMsg('Sign in and set Backend URL first.');
+      setAuthStatusMsg('Sign in first to connect a YouTube channel.');
       return;
     }
     const url = buildGoogleConnectUrl(
@@ -116,6 +120,31 @@ export function SlotsScreen({ onOpenStudio }: SlotsScreenProps) {
         err instanceof Error ? err.message : 'Failed to refresh status.',
       );
     }
+  };
+
+  const handleAddSlot = async () => {
+    await addSlot();
+  };
+
+  const handleDeleteSlot = () => {
+    if (slotOrder.length <= 1) {
+      Alert.alert('Cannot Delete', 'At least one slot must remain.');
+      return;
+    }
+    Alert.alert(
+      'Delete Slot',
+      `Delete ${currentProfile.label} and disconnect its YouTube channel?`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: async () => {
+            await removeSlot(activeSlotId);
+          },
+        },
+      ],
+    );
   };
 
   const handleSaveManual = async () => {
@@ -150,54 +179,50 @@ export function SlotsScreen({ onOpenStudio }: SlotsScreenProps) {
       keyboardShouldPersistTaps="handled">
       <View style={styles.card}>
         <View style={styles.rowBetween}>
-          <Text style={styles.cardTitle}>Supabase & Backend</Text>
+          <Text style={styles.cardTitle}>Account</Text>
           <Pressable onPress={() => setShowConfig(v => !v)}>
             <Text style={styles.linkText}>
-              {showConfig ? 'Hide Config' : 'Edit Config'}
+              {showConfig ? 'Hide Server' : 'Server Config'}
             </Text>
           </Pressable>
         </View>
 
         {showConfig ? (
           <View style={styles.sectionBlock}>
-            <Text style={styles.fieldLabel}>Backend URL (HTTPS)</Text>
+            <Text style={styles.fieldLabel}>Backend URL (Inbuilt)</Text>
             <TextInput
               style={styles.input}
               value={configDraft.backendUrl}
               onChangeText={backendUrl =>
                 setConfigDraft(prev => ({ ...prev, backendUrl }))
               }
-              placeholder="https://your-app.onrender.com"
+              placeholder="https://stream-app-xyzn.onrender.com"
               placeholderTextColor="#6B7280"
               autoCapitalize="none"
               autoCorrect={false}
             />
-            <Text style={styles.fieldLabel}>Supabase URL</Text>
+            <Text style={styles.fieldLabel}>Supabase URL (Inbuilt)</Text>
             <TextInput
               style={styles.input}
               value={configDraft.supabaseUrl}
               onChangeText={supabaseUrl =>
                 setConfigDraft(prev => ({ ...prev, supabaseUrl }))
               }
-              placeholder="https://xyz.supabase.co"
-              placeholderTextColor="#6B7280"
               autoCapitalize="none"
               autoCorrect={false}
             />
-            <Text style={styles.fieldLabel}>Supabase Anon Key</Text>
+            <Text style={styles.fieldLabel}>Supabase Anon Key (Inbuilt)</Text>
             <TextInput
               style={styles.input}
               value={configDraft.supabaseAnonKey}
               onChangeText={supabaseAnonKey =>
                 setConfigDraft(prev => ({ ...prev, supabaseAnonKey }))
               }
-              placeholder="eyJhbGciOi..."
-              placeholderTextColor="#6B7280"
               autoCapitalize="none"
               autoCorrect={false}
             />
             <Pressable onPress={handleSaveConfig} style={styles.secondaryBtn}>
-              <Text style={styles.secondaryBtnText}>Save Config</Text>
+              <Text style={styles.secondaryBtnText}>Save Override</Text>
             </Pressable>
           </View>
         ) : null}
@@ -211,17 +236,20 @@ export function SlotsScreen({ onOpenStudio }: SlotsScreenProps) {
           </View>
         ) : (
           <View style={styles.sectionBlock}>
-            <Text style={styles.fieldLabel}>Internal Tester Email</Text>
+            <Text style={styles.mutedText}>
+              Enter your email & password — new accounts are created automatically.
+            </Text>
+            <Text style={styles.fieldLabel}>Email</Text>
             <TextInput
               style={styles.input}
               value={email}
               onChangeText={setEmail}
-              placeholder="tester@company.com"
+              placeholder="you@gmail.com"
               placeholderTextColor="#6B7280"
               autoCapitalize="none"
               keyboardType="email-address"
             />
-            <Text style={styles.fieldLabel}>Password</Text>
+            <Text style={styles.fieldLabel}>Password (min 6 chars)</Text>
             <TextInput
               style={styles.input}
               value={password}
@@ -235,7 +263,7 @@ export function SlotsScreen({ onOpenStudio }: SlotsScreenProps) {
               disabled={busyAuth}
               style={[styles.primaryBtn, busyAuth && styles.disabledBtn]}>
               <Text style={styles.primaryBtnText}>
-                {busyAuth ? 'Signing In...' : 'Sign In with Supabase'}
+                {busyAuth ? 'Signing In...' : 'Sign In / Create Account'}
               </Text>
             </Pressable>
           </View>
@@ -246,11 +274,25 @@ export function SlotsScreen({ onOpenStudio }: SlotsScreenProps) {
         ) : null}
       </View>
 
-      <Text style={styles.sectionLabel}>Select Slot & YouTube Channel</Text>
-      <View style={styles.slotRow}>
-        {SLOTS.map(id => {
+      <View style={styles.rowBetween}>
+        <Text style={styles.sectionLabel}>Slots & YouTube Channels</Text>
+        <Pressable
+          onPress={handleAddSlot}
+          disabled={isStreaming}
+          style={styles.addSlotBtn}>
+          <Text style={styles.addSlotText}>+ Add Slot</Text>
+        </Pressable>
+      </View>
+
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={styles.slotScroll}
+        contentContainerStyle={styles.slotRow}>
+        {slotOrder.map(id => {
           const isSelected = id === activeSlotId;
           const channel = youtubeChannels[id];
+          const label = profiles[id]?.label || id;
           return (
             <Pressable
               key={id}
@@ -266,7 +308,7 @@ export function SlotsScreen({ onOpenStudio }: SlotsScreenProps) {
                   styles.slotChipTitle,
                   isSelected && styles.slotChipTitleActive,
                 ]}>
-                {profiles[id].label}
+                {label}
               </Text>
               <Text style={styles.slotChipSub} numberOfLines={1}>
                 {channel || 'Not connected'}
@@ -274,12 +316,19 @@ export function SlotsScreen({ onOpenStudio }: SlotsScreenProps) {
             </Pressable>
           );
         })}
-      </View>
+      </ScrollView>
 
       <View style={styles.card}>
-        <Text style={styles.cardTitle}>
-          {profiles[activeSlotId].label} — YouTube OAuth
-        </Text>
+        <View style={styles.rowBetween}>
+          <Text style={styles.cardTitle}>
+            {currentProfile.label} — YouTube OAuth
+          </Text>
+          {slotOrder.length > 1 ? (
+            <Pressable onPress={handleDeleteSlot} disabled={isStreaming}>
+              <Text style={styles.dangerLink}>Delete Slot</Text>
+            </Pressable>
+          ) : null}
+        </View>
         <Text style={styles.mutedText}>
           Status:{' '}
           {youtubeChannels[activeSlotId]
@@ -420,6 +469,16 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
     marginBottom: 8,
   },
+  addSlotBtn: {
+    backgroundColor: '#182438',
+    borderColor: '#3B82F6',
+    borderWidth: 1,
+    borderRadius: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    marginBottom: 8,
+  },
+  addSlotText: { color: '#60A5FA', fontSize: 12, fontWeight: '700' },
   fieldLabel: {
     color: '#D1D5DB',
     fontSize: 12,
@@ -453,9 +512,10 @@ const styles = StyleSheet.create({
     borderRadius: 8,
   },
   signedInText: { color: '#34D399', fontSize: 13, fontWeight: '600' },
-  slotRow: { flexDirection: 'row', gap: 8, marginBottom: 14 },
+  slotScroll: { marginBottom: 14 },
+  slotRow: { flexDirection: 'row', gap: 8 },
   slotChip: {
-    flex: 1,
+    minWidth: 110,
     backgroundColor: '#151B26',
     borderColor: '#263042',
     borderWidth: 1,

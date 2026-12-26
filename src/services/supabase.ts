@@ -7,9 +7,9 @@ const AUTH_STORAGE_SERVICE = 'com.rtmpspush.supabase.auth';
 const CONFIG_STORAGE_SERVICE = 'com.rtmpspush.appconfig';
 
 export const DEFAULT_APP_CONFIG: AppConfig = {
-  supabaseUrl: '',
-  supabaseAnonKey: '',
-  backendUrl: '',
+  supabaseUrl: 'https://jssygoopgebofwhhacqy.supabase.co',
+  supabaseAnonKey: 'sb_publishable_x7qte08OlVLFiueyxI5Ljw_uRTp5W4l',
+  backendUrl: 'https://stream-app-xyzn.onrender.com',
 };
 
 const keychainStorageAdapter = {

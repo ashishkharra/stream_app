@@ -12,7 +12,7 @@ create table if not exists public.allowed_users (
 create table if not exists public.youtube_connections (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
-  slot_label text not null check (slot_label in ('slot1', 'slot2', 'slot3')),
+  slot_label text not null,
   channel_title text,
   encrypted_refresh_token text not null,
   updated_at timestamptz not null default now(),
@@ -44,3 +44,6 @@ create policy "Users can view own stream sessions"
   using (auth.uid() = user_id);
 
 -- Backend service_role bypasses RLS for encrypted token management & audit writes
+grant usage on schema public to service_role, authenticated, anon;
+grant all on table public.allowed_users, public.youtube_connections, public.stream_sessions to service_role;
+grant select on table public.stream_sessions to authenticated;

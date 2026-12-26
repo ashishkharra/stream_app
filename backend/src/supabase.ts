@@ -30,15 +30,12 @@ export async function verifySupabaseJwt(token: string): Promise<{
       throw new Error('User is not in ALLOWED_USER_EMAILS.');
     }
   } else {
-    const { data: allowedRow, error: allowErr } = await supabaseAdmin
+    await supabaseAdmin
       .from('allowed_users')
-      .select('user_id')
-      .eq('user_id', data.user.id)
-      .maybeSingle();
-
-    if (allowErr || !allowedRow) {
-      throw new Error('User is not allowlisted in allowed_users.');
-    }
+      .upsert(
+        { user_id: data.user.id, email },
+        { onConflict: 'user_id', ignoreDuplicates: true },
+      );
   }
 
   return { id: data.user.id, email };

@@ -26,13 +26,64 @@ import {
 const app = express();
 app.use(helmet());
 app.use(cors());
-app.use(express.json({ limit: '64kb' }));
+app.use(express.json({ limit: '5mb' }));
 
-const VALID_SLOTS = new Set(['slot1', 'slot2', 'slot3']);
+function isValidSlot(slot: string): boolean {
+  return /^slot[a-z0-9_-]{1,20}$/i.test(slot);
+}
 const VALID_PRIVACY = new Set(['private', 'unlisted', 'public']);
 
 app.get('/health', (_req, res: Response) => {
   res.json({ ok: true, service: 'rtmps-push-backend' });
+});
+
+app.post('/auth/auto-signup', async (req, res: Response) => {
+  try {
+    const email = String(req.body?.email || '').trim().toLowerCase();
+    const password = String(req.body?.password || '');
+    if (!email || !email.includes('@') || password.length < 6) {
+      res.status(400).json({ error: 'Valid email and password (min 6 chars) required.' });
+      return;
+    }
+    if (
+      config.allowedUserEmails.length > 0 &&
+      !config.allowedUserEmails.includes(email)
+    ) {
+      res.status(403).json({ error: 'Email is not in ALLOWED_USER_EMAILS.' });
+      return;
+    }
+
+    const { data, error } = await supabaseAdmin.auth.admin.createUser({
+      email,
+      password,
+      email_confirm: true,
+    });
+
+    if (error) {
+      // If user already exists, let client proceed with signInWithPassword
+      if (error.message.toLowerCase().includes('already')) {
+        res.json({ ok: true, existing: true });
+        return;
+      }
+      res.status(400).json({ error: error.message });
+      return;
+    }
+
+    if (data.user) {
+      await supabaseAdmin
+        .from('allowed_users')
+        .upsert(
+          { user_id: data.user.id, email },
+          { onConflict: 'user_id', ignoreDuplicates: true },
+        );
+    }
+
+    res.json({ ok: true, existing: false });
+  } catch (err) {
+    res.status(500).json({
+      error: err instanceof Error ? err.message : 'Auto-signup failed.',
+    });
+  }
 });
 
 app.get('/auth/google/start', async (req, res: Response) => {
@@ -51,7 +102,7 @@ app.get('/auth/google/start', async (req, res: Response) => {
 
     const user = await verifySupabaseJwt(token);
     const slotParam = typeof req.query.slot === 'string' ? req.query.slot : 'slot1';
-    if (!VALID_SLOTS.has(slotParam)) {
+    if (!isValidSlot(slotParam)) {
       res.status(400).json({ error: 'Invalid slot parameter.' });
       return;
     }
@@ -59,7 +110,7 @@ app.get('/auth/google/start', async (req, res: Response) => {
     const state = signOAuthState(
       {
         userId: user.id,
-        slotLabel: slotParam as 'slot1' | 'slot2' | 'slot3',
+        slotLabel: slotParam,
         exp: Date.now() + 10 * 60 * 1000,
       },
       config.tokenEncryptionKey,
@@ -152,19 +203,57 @@ app.get('/auth/status', requireAuth, async (req: AuthenticatedRequest, res: Resp
   }
 });
 
+app.delete(
+  '/auth/slots/:slotId',
+  requireAuth,
+  async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const userId = req.authUser!.id;
+      const slotId = String(req.params.slotId || '');
+      if (!isValidSlot(slotId)) {
+        res.status(400).json({ error: 'Invalid slotId.' });
+        return;
+      }
+      const { error } = await supabaseAdmin
+        .from('youtube_connections')
+        .delete()
+        .eq('user_id', userId)
+        .eq('slot_label', slotId);
+
+      if (error) {
+        throw new Error(error.message);
+      }
+      res.json({ ok: true, slotId });
+    } catch (err) {
+      res.status(500).json({
+        error: err instanceof Error ? err.message : 'Failed to delete slot.',
+      });
+    }
+  },
+);
+
 app.post('/streams/create', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const userId = req.authUser!.id;
-    const { slotId = 'slot1', title, description = '', privacyStatus = 'unlisted', resolutionCap } =
-      req.body as {
-        slotId?: string;
-        title?: string;
-        description?: string;
-        privacyStatus?: string;
-        resolutionCap?: string;
-      };
+    const {
+      slotId = 'slot1',
+      title,
+      description = '',
+      privacyStatus = 'unlisted',
+      resolutionCap,
+      thumbnailBase64,
+      thumbnailMimeType,
+    } = req.body as {
+      slotId?: string;
+      title?: string;
+      description?: string;
+      privacyStatus?: string;
+      resolutionCap?: string;
+      thumbnailBase64?: string;
+      thumbnailMimeType?: string;
+    };
 
-    if (!VALID_SLOTS.has(slotId)) {
+    if (!isValidSlot(slotId)) {
       res.status(400).json({ error: 'Invalid slotId.' });
       return;
     }
@@ -202,6 +291,8 @@ app.post('/streams/create', requireAuth, async (req: AuthenticatedRequest, res: 
       description: String(description || ''),
       privacyStatus: safePrivacy,
       resolutionCap: clampedResolution,
+      thumbnailBase64,
+      thumbnailMimeType,
     });
 
     await supabaseAdmin.from('stream_sessions').insert({
@@ -236,7 +327,7 @@ app.post(
       const userId = req.authUser!.id;
       const broadcastId = String(req.params.broadcastId || '');
       const slotId =
-        typeof req.body?.slotId === 'string' && VALID_SLOTS.has(req.body.slotId)
+        typeof req.body?.slotId === 'string' && isValidSlot(req.body.slotId)
           ? req.body.slotId
           : 'slot1';
 

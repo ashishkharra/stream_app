@@ -15,6 +15,7 @@ interface NativeStreamBridgeSpec {
     fps: number;
     bitrateKbps: number;
     sourceMode: string;
+    aspectRatio: string;
   }) => Promise<boolean>;
   stopStream: () => Promise<boolean>;
   getStats: () => Promise<{
@@ -25,6 +26,10 @@ interface NativeStreamBridgeSpec {
     reconnectAttempt: number;
   }>;
   switchCamera: () => Promise<boolean>;
+  pickImageBase64: () => Promise<{
+    base64: string;
+    mimeType: string;
+  } | null>;
 }
 
 const NativeStreamModule = NativeModules.StreamBridge as
@@ -54,6 +59,7 @@ export const StreamBridge = {
       fps: profile.fps,
       bitrateKbps: profile.bitrateKbps,
       sourceMode: profile.sourceMode,
+      aspectRatio: profile.aspectRatio || '16:9',
     });
   },
 
@@ -82,6 +88,13 @@ export const StreamBridge = {
       return false;
     }
     return NativeStreamModule.switchCamera();
+  },
+
+  async pickImageBase64(): Promise<{ base64: string; mimeType: string } | null> {
+    if (!NativeStreamModule?.pickImageBase64) {
+      throw new Error('Image picker is only available on Android.');
+    }
+    return NativeStreamModule.pickImageBase64();
   },
 
   subscribe(

@@ -1,8 +1,10 @@
-export type SlotId = 'slot1' | 'slot2' | 'slot3';
+export type SlotId = string;
 
 export type SourceMode = 'camera' | 'screen';
 
 export type ResolutionPreset = '720p30' | '1080p30' | '1080p60';
+
+export type AspectRatio = '16:9' | '9:16';
 
 export type PrivacyStatus = 'unlisted' | 'public' | 'private';
 
@@ -22,6 +24,7 @@ export interface StreamProfile {
   fps: number;
   bitrateKbps: number;
   sourceMode: SourceMode;
+  aspectRatio: AspectRatio;
 }
 
 export interface AppConfig {

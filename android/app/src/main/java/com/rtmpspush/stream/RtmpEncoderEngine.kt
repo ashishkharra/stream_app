@@ -20,6 +20,7 @@ data class StreamConfig(
   val fps: Int,
   val bitrateKbps: Int,
   val sourceMode: String,
+  val aspectRatio: String = "16:9",
 )
 
 class RtmpEncoderEngine(
@@ -57,6 +58,8 @@ class RtmpEncoderEngine(
   }
 
   fun start(config: StreamConfig, mediaProjection: MediaProjection? = null) {
+    // Ensure any previous session on the same or another slot is cleanly torn down first
+    stopInternal(emitIdle = false)
     isUserStopping.set(false)
     reconnectIndex.set(0)
     droppedFramesCount.set(0)
@@ -83,9 +86,14 @@ class RtmpEncoderEngine(
       val stream = GenericStream(context, this, videoSource, MicrophoneSource())
       genericStream = stream
 
-      val (width, height) = when (config.resolution) {
+      val (baseW, baseH) = when (config.resolution) {
         "1080p30", "1080p60" -> 1920 to 1080
         else -> 1280 to 720
+      }
+      val (width, height) = if (config.aspectRatio == "9:16") {
+        baseH to baseW
+      } else {
+        baseW to baseH
       }
       val clampedFps = config.fps.coerceIn(15, 60)
       val clampedBitrateKbps = config.bitrateKbps.coerceIn(1000, 10000)

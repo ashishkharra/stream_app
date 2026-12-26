@@ -39,7 +39,7 @@ export function decryptSecret(payload: string, hexKey: string): string {
 
 export interface OAuthStatePayload {
   userId: string;
-  slotLabel: 'slot1' | 'slot2' | 'slot3';
+  slotLabel: string;
   exp: number;
 }
 

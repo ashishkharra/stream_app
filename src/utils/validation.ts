@@ -41,16 +41,17 @@ export const RESOLUTION_PRESETS: Record<
 };
 
 export function createDefaultProfile(id: SlotId): StreamProfile {
-  const slotNumber = id === 'slot1' ? 1 : id === 'slot2' ? 2 : 3;
+  const num = id.replace(/^slot/i, '') || '1';
   return {
     id,
-    label: `Slot ${slotNumber}`,
+    label: `Slot ${num}`,
     ingestUrl: DEFAULT_YOUTUBE_RTMPS_URL,
     streamKey: '',
     resolution: '720p30',
     fps: 30,
     bitrateKbps: 3500,
     sourceMode: 'camera',
+    aspectRatio: '16:9',
   };
 }
 
