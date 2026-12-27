@@ -32,9 +32,9 @@ export const RESOLUTION_PRESETS: Record<
     width: 1920,
     height: 1080,
     fps: 60,
-    bitrateKbps: 6000,
+    bitrateKbps: 7500,
     warning:
-      'Full HD 1080p60 at 6 Mbps — smooth & lightweight for mobile gaming.',
+      'Full HD 1080p60 at 7.5 Mbps with 1s keyframes for sharp gameplay.',
   },
 };
 
@@ -47,7 +47,7 @@ export function createDefaultProfile(id: SlotId): StreamProfile {
     streamKey: '',
     resolution: '1080p60',
     fps: 60,
-    bitrateKbps: 6000,
+    bitrateKbps: 7500,
     sourceMode: 'screen',
     aspectRatio: '16:9',
     audioMode: 'game_and_mic',

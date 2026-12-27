@@ -121,12 +121,12 @@ class RtmpEncoderEngine(
         baseW to baseH
       }
       val clampedFps = config.fps.coerceIn(15, 60)
-      val clampedBitrateKbps = config.bitrateKbps.coerceIn(1000, 8000)
+      val clampedBitrateKbps = config.bitrateKbps.coerceIn(1000, 9000)
 
       if (config.sourceMode == "screen") {
         val projection = mediaProjection
           ?: throw IllegalStateException("MediaProjection permission is required for screen capture")
-        stream.getGlInterface().setForceRender(true, minOf(clampedFps, 30))
+        stream.getGlInterface().setForceRender(true, clampedFps)
         stream.getGlInterface().setCameraOrientation(0)
         stream.changeVideoSource(ScreenSource(context, projection))
       }
@@ -142,7 +142,7 @@ class RtmpEncoderEngine(
         height,
         clampedBitrateKbps * 1000,
         clampedFps,
-        2,
+        1,
         0,
       )
       val audioPrepared = stream.prepareAudio(44100, true, 128 * 1000)
@@ -181,9 +181,9 @@ class RtmpEncoderEngine(
       return
     }
 
-    // In 9:16 Shorts mode, crop landscape strip (56% width x 32% height) so it fills the middle square cleanly without black bars
+    // In 9:16 Shorts mode, widthPct == heightPct keeps X and Y scale identical (ZERO stretching!)
     val widthPct = if (isShorts) {
-      (56f / safeZoom).coerceIn(18f, 100f)
+      (32f / safeZoom).coerceIn(12f, 100f)
     } else {
       (100f / safeZoom).coerceIn(20f, 100f)
     }
