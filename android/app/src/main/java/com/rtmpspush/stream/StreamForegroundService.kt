@@ -40,6 +40,7 @@ class StreamForegroundService : Service() {
   }
 
   private var engine: RtmpEncoderEngine? = null
+  private var overlayManager: FloatingOverlayManager? = null
 
   override fun onCreate() {
     super.onCreate()
@@ -47,6 +48,11 @@ class StreamForegroundService : Service() {
     engine = RtmpEncoderEngine(applicationContext) { statusText ->
       updateNotification(statusText)
     }
+    overlayManager = FloatingOverlayManager(
+      context = applicationContext,
+      onToggleMute = { engine?.toggleMute() ?: false },
+      onStopRequested = { stopStreamingAndSelf() },
+    )
     StreamStateBus.activeEngine = engine
   }
 
@@ -117,12 +123,14 @@ class StreamForegroundService : Service() {
           ),
           mediaProjection,
         )
+        overlayManager?.show()
       }
     }
     return START_STICKY
   }
 
   private fun stopStreamingAndSelf() {
+    overlayManager?.hide()
     engine?.stop()
     StreamStateBus.activeEngine = null
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
@@ -135,6 +143,7 @@ class StreamForegroundService : Service() {
   }
 
   override fun onDestroy() {
+    overlayManager?.hide()
     engine?.stop()
     StreamStateBus.activeEngine = null
     super.onDestroy()

@@ -33,6 +33,8 @@ interface NativeStreamBridgeSpec {
   }>;
   switchCamera: () => Promise<boolean>;
   updateCropZoom: (zoom: number, panX: number, panY: number) => Promise<boolean>;
+  hasOverlayPermission: () => Promise<boolean>;
+  requestOverlayPermission: () => Promise<boolean>;
   pickImageBase64: () => Promise<{
     base64: string;
     mimeType: string;
@@ -116,6 +118,20 @@ export const StreamBridge = {
       return false;
     }
     return NativeStreamModule.updateCropZoom(zoom, panX, panY);
+  },
+
+  async hasOverlayPermission(): Promise<boolean> {
+    if (!NativeStreamModule?.hasOverlayPermission) {
+      return true;
+    }
+    return NativeStreamModule.hasOverlayPermission();
+  },
+
+  async requestOverlayPermission(): Promise<boolean> {
+    if (!NativeStreamModule?.requestOverlayPermission) {
+      return false;
+    }
+    return NativeStreamModule.requestOverlayPermission();
   },
 
   async pickImageBase64(): Promise<{ base64: string; mimeType: string } | null> {

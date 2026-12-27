@@ -6,6 +6,9 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.media.projection.MediaProjectionManager
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
 import android.util.Base64
 import androidx.core.content.ContextCompat
 import java.io.ByteArrayOutputStream
@@ -172,6 +175,30 @@ class StreamBridgeModule(
   @ReactMethod
   fun updateCropZoom(zoom: Double, panX: Double, panY: Double, promise: Promise) {
     StreamStateBus.activeEngine?.applyCropZoom(zoom.toFloat(), panX.toFloat(), panY.toFloat())
+    promise.resolve(true)
+  }
+
+  @ReactMethod
+  fun hasOverlayPermission(promise: Promise) {
+    val allowed = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+      Settings.canDrawOverlays(reactContext)
+    } else {
+      true
+    }
+    promise.resolve(allowed)
+  }
+
+  @ReactMethod
+  fun requestOverlayPermission(promise: Promise) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(reactContext)) {
+      val intent = Intent(
+        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+        Uri.parse("package:${reactContext.packageName}"),
+      ).apply {
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      }
+      reactContext.startActivity(intent)
+    }
     promise.resolve(true)
   }
 

@@ -121,12 +121,12 @@ class RtmpEncoderEngine(
         baseW to baseH
       }
       val clampedFps = config.fps.coerceIn(15, 60)
-      val clampedBitrateKbps = config.bitrateKbps.coerceIn(1000, 15000)
+      val clampedBitrateKbps = config.bitrateKbps.coerceIn(1000, 8000)
 
       if (config.sourceMode == "screen") {
         val projection = mediaProjection
           ?: throw IllegalStateException("MediaProjection permission is required for screen capture")
-        stream.getGlInterface().setForceRender(true, clampedFps)
+        stream.getGlInterface().setForceRender(true, minOf(clampedFps, 30))
         stream.getGlInterface().setCameraOrientation(0)
         stream.changeVideoSource(ScreenSource(context, projection))
       }
@@ -145,7 +145,7 @@ class RtmpEncoderEngine(
         2,
         0,
       )
-      val audioPrepared = stream.prepareAudio(44100, true, 192 * 1000)
+      val audioPrepared = stream.prepareAudio(44100, true, 128 * 1000)
 
       if (!videoPrepared || !audioPrepared) {
         StreamStateBus.updateState("error", 0, "Failed to initialize hardware H.264/AAC encoder")
@@ -169,7 +169,9 @@ class RtmpEncoderEngine(
     val stream = genericStream ?: return
     val gl = stream.getGlInterface()
     val safeZoom = zoom.coerceIn(1.0f, 3.0f)
-    if (safeZoom <= 1.01f) {
+    val isShorts = currentConfig?.aspectRatio == "9:16"
+
+    if (!isShorts && safeZoom <= 1.01f) {
       cropFilter = null
       if (gl.filtersCount() > 0) {
         gl.setFilter(0, NoFilterRender())
@@ -178,8 +180,18 @@ class RtmpEncoderEngine(
       }
       return
     }
-    val widthPct = (100f / safeZoom).coerceIn(20f, 100f)
-    val heightPct = (100f / safeZoom).coerceIn(20f, 100f)
+
+    // In 9:16 Shorts mode, crop landscape strip (56% width x 32% height) so it fills the middle square cleanly without black bars
+    val widthPct = if (isShorts) {
+      (56f / safeZoom).coerceIn(18f, 100f)
+    } else {
+      (100f / safeZoom).coerceIn(20f, 100f)
+    }
+    val heightPct = if (isShorts) {
+      (32f / safeZoom).coerceIn(12f, 56f)
+    } else {
+      (100f / safeZoom).coerceIn(20f, 100f)
+    }
     val leftPct = ((100f - widthPct) * (panX.coerceIn(0f, 100f) / 100f)).coerceIn(0f, 100f - widthPct)
     val topPct = ((100f - heightPct) * (panY.coerceIn(0f, 100f) / 100f)).coerceIn(0f, 100f - heightPct)
 
@@ -192,6 +204,20 @@ class RtmpEncoderEngine(
       }
     }
     filter.setCropArea(leftPct, topPct, widthPct, heightPct)
+  }
+
+  fun toggleMute(): Boolean {
+    val source = genericStream?.audioSource
+    if (source is MicrophoneSource) {
+      if (source.isMuted()) {
+        source.unMute()
+        return false
+      } else {
+        source.mute()
+        return true
+      }
+    }
+    return false
   }
 
   private fun decodeBannerBitmap(customBase64: String?, fallbackResId: Int): Bitmap? {

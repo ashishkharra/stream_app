@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Linking,
   Pressable,
@@ -88,6 +88,13 @@ export function LiveStudioScreen({
 
   const [localError, setLocalError] = useState<string | null>(null);
   const [isProvisioning, setIsProvisioning] = useState(false);
+  const [hasOverlay, setHasOverlay] = useState(true);
+
+  useEffect(() => {
+    StreamBridge.hasOverlayPermission()
+      .then(setHasOverlay)
+      .catch(() => setHasOverlay(true));
+  }, []);
 
   const profile = profiles[activeSlotId] || createDefaultProfile(activeSlotId);
   const isStreaming = sessionState !== 'idle' && sessionState !== 'error';
@@ -276,6 +283,21 @@ export function LiveStudioScreen({
           <Text style={styles.errorBannerText}>{localError || lastError}</Text>
         </View>
       )}
+
+      {!hasOverlay && profile.sourceMode === 'screen' ? (
+        <Pressable
+          onPress={async () => {
+            await StreamBridge.requestOverlayPermission();
+            setTimeout(() => {
+              StreamBridge.hasOverlayPermission().then(setHasOverlay).catch(() => {});
+            }, 1500);
+          }}
+          style={styles.overlayPromptBtn}>
+          <Text style={styles.overlayPromptText}>
+            Enable Floating Control Overlay (Stop / Mic over Game) →
+          </Text>
+        </Pressable>
+      ) : null}
 
       {/* Step 1: Stream Details */}
       {!useManualKeyFallback ? (
@@ -489,6 +511,16 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   errorBannerText: { color: '#FCA5A5', fontSize: 12 },
+  overlayPromptBtn: {
+    backgroundColor: '#1E1B4B',
+    borderColor: '#6366F1',
+    borderWidth: 1,
+    borderRadius: 10,
+    padding: 10,
+    marginBottom: 12,
+    alignItems: 'center',
+  },
+  overlayPromptText: { color: '#C7D2FE', fontSize: 12, fontWeight: '700' },
   card: {
     backgroundColor: '#111622',
     borderColor: '#1E293B',

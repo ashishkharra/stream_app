@@ -18,23 +18,23 @@ export const RESOLUTION_PRESETS: Record<
     width: 1280,
     height: 720,
     fps: 30,
-    bitrateKbps: 4500,
+    bitrateKbps: 2800,
   },
   '1080p30': {
     label: '1080p30',
     width: 1920,
     height: 1080,
     fps: 30,
-    bitrateKbps: 8000,
+    bitrateKbps: 4500,
   },
   '1080p60': {
     label: '1080p60 HD',
     width: 1920,
     height: 1080,
     fps: 60,
-    bitrateKbps: 12000,
+    bitrateKbps: 6000,
     warning:
-      'Full HD 1080p60 at 12 Mbps — best quality for gaming & Shorts. Ensure strong Wi-Fi/5G.',
+      'Full HD 1080p60 at 6 Mbps — smooth & lightweight for mobile gaming.',
   },
 };
 
@@ -47,7 +47,7 @@ export function createDefaultProfile(id: SlotId): StreamProfile {
     streamKey: '',
     resolution: '1080p60',
     fps: 60,
-    bitrateKbps: 12000,
+    bitrateKbps: 6000,
     sourceMode: 'screen',
     aspectRatio: '16:9',
     audioMode: 'game_and_mic',
