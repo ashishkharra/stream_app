@@ -127,7 +127,7 @@ class RtmpEncoderEngine(
       }
 
       if (config.aspectRatio == "9:16") {
-        stream.getGlInterface().setAspectRatioMode(AspectRatioMode.FILL)
+        stream.getGlInterface().setAspectRatioMode(AspectRatioMode.Fill)
       } else {
         stream.getGlInterface().setAspectRatioMode(AspectRatioMode.Adjust)
       }
