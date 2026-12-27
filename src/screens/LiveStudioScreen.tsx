@@ -16,6 +16,7 @@ import {
 import { useStreamStore } from '../state/useStreamStore';
 import {
   AspectRatio,
+  AudioMode,
   PrivacyStatus,
   ResolutionPreset,
   SourceMode,
@@ -35,8 +36,13 @@ interface LiveStudioScreenProps {
 const PRIVACY_OPTIONS: PrivacyStatus[] = ['unlisted', 'public', 'private'];
 const RESOLUTION_OPTIONS: ResolutionPreset[] = ['720p30', '1080p30', '1080p60'];
 const ASPECT_OPTIONS: { value: AspectRatio; label: string }[] = [
-  { value: '16:9', label: '16:9 Landscape' },
-  { value: '9:16', label: '9:16 Shorts (Vertical)' },
+  { value: '16:9', label: '16:9 Full' },
+  { value: '9:16', label: '9:16 Shorts' },
+];
+const AUDIO_OPTIONS: { value: AudioMode; label: string }[] = [
+  { value: 'game_and_mic', label: 'Game + Mic' },
+  { value: 'game_only', label: 'Game Only' },
+  { value: 'mic_only', label: 'Mic Only' },
 ];
 
 function formatDuration(totalSeconds: number): string {
@@ -69,7 +75,6 @@ export function LiveStudioScreen({ onOpenSlots }: LiveStudioScreenProps) {
   const currentFps = useStreamStore(s => s.currentFps);
   const reconnectAttempt = useStreamStore(s => s.reconnectAttempt);
   const lastError = useStreamStore(s => s.lastError);
-  const telemetryRing = useStreamStore(s => s.telemetryRing);
 
   const saveSlotProfile = useStreamStore(s => s.saveSlotProfile);
   const setSessionState = useStreamStore(s => s.setSessionState);
@@ -82,6 +87,19 @@ export function LiveStudioScreen({ onOpenSlots }: LiveStudioScreenProps) {
 
   const profile = profiles[activeSlotId] || createDefaultProfile(activeSlotId);
   const isStreaming = sessionState !== 'idle' && sessionState !== 'error';
+  const zoom = profile.zoom ?? 1.0;
+  const panX = profile.panX ?? 50;
+  const panY = profile.panY ?? 50;
+
+  const updateCrop = async (nextZoom: number, nextPanX: number, nextPanY: number) => {
+    const z = Math.min(3.0, Math.max(1.0, Number(nextZoom.toFixed(1))));
+    const px = Math.min(100, Math.max(0, nextPanX));
+    const py = Math.min(100, Math.max(0, nextPanY));
+    await saveSlotProfile({ ...profile, zoom: z, panX: px, panY: py });
+    if (isStreaming) {
+      await StreamBridge.updateCropZoom(z, px, py);
+    }
+  };
 
   const handleSourceChange = async (sourceMode: SourceMode) => {
     if (isStreaming) return;
@@ -91,6 +109,11 @@ export function LiveStudioScreen({ onOpenSlots }: LiveStudioScreenProps) {
   const handleAspectChange = async (aspectRatio: AspectRatio) => {
     if (isStreaming) return;
     await saveSlotProfile({ ...profile, aspectRatio });
+  };
+
+  const handleAudioChange = async (audioMode: AudioMode) => {
+    if (isStreaming) return;
+    await saveSlotProfile({ ...profile, audioMode });
   };
 
   const handlePresetChange = async (resolution: ResolutionPreset) => {
@@ -140,7 +163,7 @@ export function LiveStudioScreen({ onOpenSlots }: LiveStudioScreenProps) {
     const perm = await requestStreamPermissions(profile.sourceMode);
     if (!perm.granted) {
       setLocalError(
-        `Missing required Android permissions: ${perm.missing.join(', ')}`,
+        `Missing Android permissions: ${perm.missing.join(', ')}`,
       );
       return;
     }
@@ -149,7 +172,7 @@ export function LiveStudioScreen({ onOpenSlots }: LiveStudioScreenProps) {
       const urlErr = validateIngestUrl(profile.ingestUrl);
       const keyErr = validateStreamKey(profile.streamKey);
       if (urlErr || keyErr) {
-        setLocalError(urlErr || keyErr || 'Configure manual key in Account & Slots.');
+        setLocalError(urlErr || keyErr || 'Configure manual key in Slots.');
         return;
       }
       try {
@@ -169,7 +192,7 @@ export function LiveStudioScreen({ onOpenSlots }: LiveStudioScreenProps) {
       return;
     }
     if (!accessToken || !appConfig.backendUrl) {
-      setLocalError('Sign in first under Account & Slots.');
+      setLocalError('Sign in first under Slots & Keys.');
       return;
     }
 
@@ -203,177 +226,59 @@ export function LiveStudioScreen({ onOpenSlots }: LiveStudioScreenProps) {
     }
   };
 
-  const handleSwitchCamera = async () => {
-    await StreamBridge.switchCamera();
-  };
-
-  const presetMeta = RESOLUTION_PRESETS[profile.resolution];
-  const maxRingBitrate = Math.max(
-    profile.bitrateKbps,
-    ...telemetryRing.map(t => t.bitrateKbps),
-    1000,
-  );
-
   return (
     <ScrollView
       style={styles.container}
       contentContainerStyle={styles.content}
       keyboardShouldPersistTaps="handled">
-      <View style={styles.slotBanner}>
-        <View>
-          <Text style={styles.slotBannerTitle}>
-            {profile.label} •{' '}
-            {useManualKeyFallback
-              ? 'Manual Key Mode'
-              : youtubeChannels[activeSlotId] || 'YouTube Not Connected'}
-          </Text>
-          <Text style={styles.slotBannerSub}>
-            {profile.aspectRatio === '9:16' ? 'Shorts 9:16' : 'Landscape 16:9'} •{' '}
-            {profile.resolution} ({profile.bitrateKbps} kbps)
-          </Text>
-        </View>
-        <Pressable onPress={onOpenSlots} disabled={isStreaming}>
-          <Text style={[styles.changeSlotText, isStreaming && styles.muted]}>
-            Account & Slots
-          </Text>
-        </Pressable>
-      </View>
-
-      {!useManualKeyFallback ? (
-        <View style={styles.metaCard}>
-          <Text style={styles.fieldLabel}>Stream Title</Text>
-          <TextInput
-            style={styles.input}
-            value={streamTitle}
-            onChangeText={title => setStreamMeta({ title })}
-            placeholder="My Live Broadcast"
-            placeholderTextColor="#6B7280"
-            editable={!isStreaming}
-          />
-          <Text style={styles.fieldLabel}>Description</Text>
-          <TextInput
-            style={[styles.input, styles.descInput]}
-            value={streamDescription}
-            onChangeText={description => setStreamMeta({ description })}
-            placeholder="Optional stream description..."
-            placeholderTextColor="#6B7280"
-            multiline
-            editable={!isStreaming}
-          />
-          <Text style={styles.fieldLabel}>Privacy</Text>
-          <View style={styles.toggleRow}>
-            {PRIVACY_OPTIONS.map(opt => {
-              const active = privacyStatus === opt;
-              return (
-                <Pressable
-                  key={opt}
-                  disabled={isStreaming}
-                  onPress={() => setStreamMeta({ privacyStatus: opt })}
-                  style={[
-                    styles.toggleBtn,
-                    active && styles.toggleBtnActive,
-                    isStreaming && styles.muted,
-                  ]}>
-                  <Text
-                    style={[
-                      styles.toggleBtnText,
-                      active && styles.toggleBtnTextActive,
-                    ]}>
-                    {opt.toUpperCase()}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-
-          <Text style={styles.fieldLabel}>Thumbnail (Optional)</Text>
-          <View style={styles.thumbRow}>
-            <Pressable
-              onPress={handlePickThumbnail}
-              disabled={isStreaming}
-              style={[styles.thumbBtn, isStreaming && styles.muted]}>
-              <Text style={styles.thumbBtnText}>
-                {thumbnailBase64 ? 'Thumbnail Ready ✓ (Change)' : 'Pick Thumbnail Image'}
+      {/* Compact Live Status Pill */}
+      <View style={styles.liveCard}>
+        <View style={styles.rowBetween}>
+          <View style={styles.channelWrap}>
+            <View
+              style={[
+                styles.dot,
+                sessionState === 'live'
+                  ? styles.dotLive
+                  : sessionState === 'connecting' || sessionState === 'reconnecting'
+                    ? styles.dotWarn
+                    : styles.dotIdle,
+              ]}
+            />
+            <View>
+              <Text style={styles.channelTitle}>
+                {profile.label} •{' '}
+                {useManualKeyFallback
+                  ? 'Manual Key'
+                  : youtubeChannels[activeSlotId] || 'Not Connected'}
               </Text>
-            </Pressable>
-            {thumbnailBase64 ? (
-              <Pressable
-                onPress={() => setThumbnail(null, null)}
-                disabled={isStreaming}
-                style={styles.clearThumbBtn}>
-                <Text style={styles.clearThumbText}>Clear</Text>
-              </Pressable>
-            ) : null}
+              <Text style={styles.channelSub}>
+                {sessionState === 'reconnecting'
+                  ? `Reconnecting (${reconnectAttempt}/4)`
+                  : sessionState.toUpperCase()}{' '}
+                • {formatDuration(elapsedSeconds)} • {currentBitrateKbps} kbps •{' '}
+                {currentFps} fps • {droppedFrames} drop
+              </Text>
+            </View>
           </View>
+          <Pressable onPress={onOpenSlots} disabled={isStreaming}>
+            <Text style={[styles.linkText, isStreaming && styles.muted]}>
+              Switch
+            </Text>
+          </Pressable>
         </View>
-      ) : null}
+      </View>
 
       {activeWatchUrl ? (
         <Pressable
           onPress={() => Linking.openURL(activeWatchUrl)}
           style={styles.watchBox}>
-          <Text style={styles.watchTitle}>YouTube Watch URL (Tap to Open)</Text>
-          <Text style={styles.watchUrl}>{activeWatchUrl}</Text>
+          <Text style={styles.watchTitle}>Watch Live on YouTube →</Text>
+          <Text style={styles.watchUrl} numberOfLines={1}>
+            {activeWatchUrl}
+          </Text>
         </Pressable>
       ) : null}
-
-      <View style={styles.statusCard}>
-        <View style={styles.statusTopRow}>
-          <View
-            style={[
-              styles.badge,
-              sessionState === 'live'
-                ? styles.badgeLive
-                : sessionState === 'reconnecting' || sessionState === 'connecting'
-                  ? styles.badgeWarn
-                  : sessionState === 'error'
-                    ? styles.badgeErr
-                    : styles.badgeIdle,
-            ]}>
-            <Text style={styles.badgeText}>
-              {sessionState === 'reconnecting'
-                ? `RECONNECTING (${reconnectAttempt}/4)`
-                : sessionState.toUpperCase()}
-            </Text>
-          </View>
-          <Text style={styles.timerText}>{formatDuration(elapsedSeconds)}</Text>
-        </View>
-
-        <View style={styles.metricsRow}>
-          <View style={styles.metricBox}>
-            <Text style={styles.metricValue}>{currentBitrateKbps}</Text>
-            <Text style={styles.metricLabel}>kbps</Text>
-          </View>
-          <View style={styles.metricBox}>
-            <Text style={styles.metricValue}>{currentFps}</Text>
-            <Text style={styles.metricLabel}>fps</Text>
-          </View>
-          <View style={styles.metricBox}>
-            <Text style={styles.metricValue}>{droppedFrames}</Text>
-            <Text style={styles.metricLabel}>dropped</Text>
-          </View>
-        </View>
-
-        <Text style={styles.ringLabel}>Last 30s Bitrate Ring Buffer</Text>
-        <View style={styles.ringBarRow}>
-          {Array.from({ length: 30 }).map((_, idx) => {
-            const sample = telemetryRing[idx];
-            const heightPct = sample
-              ? Math.max(10, Math.round((sample.bitrateKbps / maxRingBitrate) * 100))
-              : 6;
-            return (
-              <View
-                key={idx}
-                style={[
-                  styles.ringBar,
-                  sample ? styles.ringBarActive : styles.ringBarEmpty,
-                  { height: `${heightPct}%` },
-                ]}
-              />
-            );
-          })}
-        </View>
-      </View>
 
       {(localError || lastError) && (
         <View style={styles.errorBanner}>
@@ -381,101 +286,186 @@ export function LiveStudioScreen({ onOpenSlots }: LiveStudioScreenProps) {
         </View>
       )}
 
-      <Text style={styles.sectionLabel}>Aspect Ratio (Landscape / Shorts)</Text>
-      <View style={styles.toggleRow}>
-        {ASPECT_OPTIONS.map(opt => {
-          const active = (profile.aspectRatio || '16:9') === opt.value;
-          return (
+      {/* Stream Details */}
+      {!useManualKeyFallback ? (
+        <View style={styles.card}>
+          <TextInput
+            style={styles.input}
+            value={streamTitle}
+            onChangeText={title => setStreamMeta({ title })}
+            placeholder="Stream Title"
+            placeholderTextColor="#64748B"
+            editable={!isStreaming}
+          />
+          <TextInput
+            style={[styles.input, styles.descInput]}
+            value={streamDescription}
+            onChangeText={description => setStreamMeta({ description })}
+            placeholder="Description (optional)"
+            placeholderTextColor="#64748B"
+            multiline
+            editable={!isStreaming}
+          />
+          <View style={styles.pillRow}>
+            {PRIVACY_OPTIONS.map(opt => {
+              const active = privacyStatus === opt;
+              return (
+                <Pressable
+                  key={opt}
+                  disabled={isStreaming}
+                  onPress={() => setStreamMeta({ privacyStatus: opt })}
+                  style={[styles.pill, active && styles.pillActive]}>
+                  <Text
+                    style={[styles.pillText, active && styles.pillTextActive]}>
+                    {opt.toUpperCase()}
+                  </Text>
+                </Pressable>
+              );
+            })}
             <Pressable
-              key={opt.value}
+              onPress={handlePickThumbnail}
               disabled={isStreaming}
-              onPress={() => handleAspectChange(opt.value)}
-              style={[
-                styles.toggleBtn,
-                active && styles.toggleBtnActive,
-                isStreaming && styles.muted,
-              ]}>
-              <Text
-                style={[
-                  styles.toggleBtnText,
-                  active && styles.toggleBtnTextActive,
-                ]}>
-                {opt.label}
+              style={[styles.pill, thumbnailBase64 ? styles.pillSuccess : null]}>
+              <Text style={styles.pillText}>
+                {thumbnailBase64 ? 'Thumb ✓' : '+ Thumbnail'}
               </Text>
             </Pressable>
-          );
-        })}
-      </View>
-
-      <Text style={styles.sectionLabel}>Capture Source</Text>
-      <View style={styles.toggleRow}>
-        {(['camera', 'screen'] as SourceMode[]).map(mode => {
-          const active = profile.sourceMode === mode;
-          return (
-            <Pressable
-              key={mode}
-              disabled={isStreaming}
-              onPress={() => handleSourceChange(mode)}
-              style={[
-                styles.toggleBtn,
-                active && styles.toggleBtnActive,
-                isStreaming && styles.muted,
-              ]}>
-              <Text
-                style={[
-                  styles.toggleBtnText,
-                  active && styles.toggleBtnTextActive,
-                ]}>
-                {mode === 'camera' ? 'Camera + Mic' : 'Screen Capture + Mic'}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </View>
-
-      <Text style={styles.sectionLabel}>Resolution Cap (1080p60 Max)</Text>
-      <View style={styles.toggleRow}>
-        {RESOLUTION_OPTIONS.map(res => {
-          const active = profile.resolution === res;
-          return (
-            <Pressable
-              key={res}
-              disabled={isStreaming}
-              onPress={() => handlePresetChange(res)}
-              style={[
-                styles.toggleBtn,
-                active && styles.toggleBtnActive,
-                isStreaming && styles.muted,
-              ]}>
-              <Text
-                style={[
-                  styles.toggleBtnText,
-                  active && styles.toggleBtnTextActive,
-                ]}>
-                {res}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </View>
-
-      {presetMeta.warning ? (
-        <View style={styles.thermalWarning}>
-          <Text style={styles.thermalWarningText}>{presetMeta.warning}</Text>
+          </View>
         </View>
       ) : null}
+
+      {/* Capture, Quality & Aspect */}
+      <View style={styles.card}>
+        <Text style={styles.groupTitle}>Capture & Quality</Text>
+        <View style={styles.pillRow}>
+          {(['screen', 'camera'] as SourceMode[]).map(mode => {
+            const active = profile.sourceMode === mode;
+            return (
+              <Pressable
+                key={mode}
+                disabled={isStreaming}
+                onPress={() => handleSourceChange(mode)}
+                style={[styles.pill, active && styles.pillActive]}>
+                <Text style={[styles.pillText, active && styles.pillTextActive]}>
+                  {mode === 'screen' ? 'Game / Screen' : 'Camera'}
+                </Text>
+              </Pressable>
+            );
+          })}
+          {ASPECT_OPTIONS.map(opt => {
+            const active = (profile.aspectRatio || '16:9') === opt.value;
+            return (
+              <Pressable
+                key={opt.value}
+                disabled={isStreaming}
+                onPress={() => handleAspectChange(opt.value)}
+                style={[styles.pill, active && styles.pillActive]}>
+                <Text style={[styles.pillText, active && styles.pillTextActive]}>
+                  {opt.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        <View style={styles.pillRow}>
+          {RESOLUTION_OPTIONS.map(res => {
+            const active = profile.resolution === res;
+            return (
+              <Pressable
+                key={res}
+                disabled={isStreaming}
+                onPress={() => handlePresetChange(res)}
+                style={[styles.pill, active && styles.pillActive]}>
+                <Text style={[styles.pillText, active && styles.pillTextActive]}>
+                  {RESOLUTION_PRESETS[res].label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        {profile.sourceMode === 'screen' ? (
+          <>
+            <Text style={styles.groupTitle}>Game & Mic Audio</Text>
+            <View style={styles.pillRow}>
+              {AUDIO_OPTIONS.map(opt => {
+                const active = (profile.audioMode || 'game_and_mic') === opt.value;
+                return (
+                  <Pressable
+                    key={opt.value}
+                    disabled={isStreaming}
+                    onPress={() => handleAudioChange(opt.value)}
+                    style={[styles.pill, active && styles.pillActive]}>
+                    <Text
+                      style={[
+                        styles.pillText,
+                        active && styles.pillTextActive,
+                      ]}>
+                      {opt.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </>
+        ) : null}
+      </View>
+
+      {/* Live Zoom & Crop (especially for 9:16 Shorts) */}
+      <View style={styles.card}>
+        <View style={styles.rowBetween}>
+          <Text style={styles.groupTitle}>Crop & Zoom ({zoom.toFixed(1)}x)</Text>
+          <Pressable onPress={() => updateCrop(1.0, 50, 50)}>
+            <Text style={styles.linkText}>Reset</Text>
+          </Pressable>
+        </View>
+
+        <View style={styles.pillRow}>
+          <Pressable
+            onPress={() => updateCrop(zoom - 0.2, panX, panY)}
+            style={styles.pill}>
+            <Text style={styles.pillText}>Zoom Out -</Text>
+          </Pressable>
+          <Pressable
+            onPress={() => updateCrop(zoom + 0.2, panX, panY)}
+            style={styles.pill}>
+            <Text style={styles.pillText}>Zoom In +</Text>
+          </Pressable>
+          <Pressable
+            onPress={() => updateCrop(zoom, panX - 15, panY)}
+            style={styles.pill}>
+            <Text style={styles.pillText}>◀</Text>
+          </Pressable>
+          <Pressable
+            onPress={() => updateCrop(zoom, panX + 15, panY)}
+            style={styles.pill}>
+            <Text style={styles.pillText}>▶</Text>
+          </Pressable>
+          <Pressable
+            onPress={() => updateCrop(zoom, panX, panY - 15)}
+            style={styles.pill}>
+            <Text style={styles.pillText}>▲</Text>
+          </Pressable>
+          <Pressable
+            onPress={() => updateCrop(zoom, panX, panY + 15)}
+            style={styles.pill}>
+            <Text style={styles.pillText}>▼</Text>
+          </Pressable>
+        </View>
+      </View>
 
       <Pressable
         onPress={handleStartStop}
         disabled={isProvisioning}
         style={[
-          styles.mainActionBtn,
+          styles.goLiveBtn,
           isStreaming ? styles.stopBtn : styles.startBtn,
           isProvisioning && styles.muted,
         ]}>
-        <Text style={styles.mainActionText}>
+        <Text style={styles.goLiveText}>
           {isProvisioning
-            ? 'Creating YouTube Broadcast...'
+            ? 'Starting Broadcast...'
             : isStreaming
               ? 'Stop Stream'
               : useManualKeyFallback
@@ -485,8 +475,10 @@ export function LiveStudioScreen({ onOpenSlots }: LiveStudioScreenProps) {
       </Pressable>
 
       {isStreaming && profile.sourceMode === 'camera' ? (
-        <Pressable onPress={handleSwitchCamera} style={styles.secondaryBtn}>
-          <Text style={styles.secondaryBtnText}>Switch Front / Back Camera</Text>
+        <Pressable
+          onPress={() => StreamBridge.switchCamera()}
+          style={styles.secondaryBtn}>
+          <Text style={styles.secondaryBtnText}>Flip Camera</Text>
         </Pressable>
       ) : null}
     </ScrollView>
@@ -494,183 +486,106 @@ export function LiveStudioScreen({ onOpenSlots }: LiveStudioScreenProps) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#0B0F17' },
-  content: { padding: 16, paddingBottom: 36 },
-  slotBanner: {
+  container: { flex: 1, backgroundColor: '#07090F' },
+  content: { padding: 14, paddingBottom: 32 },
+  rowBetween: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    backgroundColor: '#151B26',
-    borderColor: '#263042',
+  },
+  liveCard: {
+    backgroundColor: '#111622',
+    borderColor: '#1E293B',
     borderWidth: 1,
-    borderRadius: 10,
+    borderRadius: 14,
     padding: 12,
     marginBottom: 12,
   },
-  slotBannerTitle: { color: '#F9FAFB', fontWeight: '700', fontSize: 14 },
-  slotBannerSub: { color: '#9CA3AF', fontSize: 12, marginTop: 2 },
-  changeSlotText: { color: '#60A5FA', fontWeight: '700', fontSize: 13 },
+  channelWrap: { flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 },
+  dot: { width: 10, height: 10, borderRadius: 5 },
+  dotIdle: { backgroundColor: '#64748B' },
+  dotWarn: { backgroundColor: '#F59E0B' },
+  dotLive: { backgroundColor: '#EF4444' },
+  channelTitle: { color: '#F8FAFC', fontWeight: '700', fontSize: 14 },
+  channelSub: { color: '#94A3B8', fontSize: 11, marginTop: 2 },
+  linkText: { color: '#60A5FA', fontWeight: '700', fontSize: 12 },
   muted: { opacity: 0.45 },
-  metaCard: {
-    backgroundColor: '#151B26',
-    borderColor: '#263042',
-    borderWidth: 1,
-    borderRadius: 12,
-    padding: 12,
-    marginBottom: 12,
-  },
-  fieldLabel: {
-    color: '#D1D5DB',
-    fontSize: 12,
-    fontWeight: '600',
-    marginBottom: 5,
-    marginTop: 6,
-  },
-  input: {
-    backgroundColor: '#0E131C',
-    borderColor: '#2D3748',
-    borderWidth: 1,
-    borderRadius: 8,
-    color: '#F9FAFB',
-    paddingHorizontal: 12,
-    paddingVertical: 9,
-    fontSize: 14,
-  },
-  descInput: { minHeight: 56, textAlignVertical: 'top' },
-  thumbRow: { flexDirection: 'row', gap: 8, marginTop: 2 },
-  thumbBtn: {
-    flex: 1,
-    backgroundColor: '#182438',
-    borderColor: '#3B82F6',
-    borderWidth: 1,
-    borderRadius: 8,
-    paddingVertical: 10,
-    alignItems: 'center',
-  },
-  thumbBtnText: { color: '#93C5FD', fontWeight: '600', fontSize: 13 },
-  clearThumbBtn: {
-    backgroundColor: '#3B181E',
-    borderColor: '#EF4444',
-    borderWidth: 1,
-    borderRadius: 8,
-    paddingHorizontal: 14,
-    justifyContent: 'center',
-  },
-  clearThumbText: { color: '#FCA5A5', fontWeight: '700', fontSize: 12 },
   watchBox: {
-    backgroundColor: '#0E291B',
+    backgroundColor: '#064E3B',
     borderColor: '#10B981',
     borderWidth: 1,
-    borderRadius: 10,
-    padding: 12,
+    borderRadius: 12,
+    padding: 11,
     marginBottom: 12,
   },
   watchTitle: { color: '#6EE7B7', fontWeight: '700', fontSize: 12 },
-  watchUrl: { color: '#D1FAE5', fontSize: 12, marginTop: 4 },
-  statusCard: {
-    backgroundColor: '#151B26',
-    borderColor: '#263042',
-    borderWidth: 1,
-    borderRadius: 12,
-    padding: 14,
-    marginBottom: 14,
-  },
-  statusTopRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 14,
-  },
-  badge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 6 },
-  badgeIdle: { backgroundColor: '#374151' },
-  badgeWarn: { backgroundColor: '#B45309' },
-  badgeLive: { backgroundColor: '#DC2626' },
-  badgeErr: { backgroundColor: '#991B1B' },
-  badgeText: { color: '#FFFFFF', fontWeight: '800', fontSize: 12 },
-  timerText: {
-    color: '#F9FAFB',
-    fontSize: 20,
-    fontWeight: '700',
-    fontVariant: ['tabular-nums'],
-  },
-  metricsRow: { flexDirection: 'row', gap: 10, marginBottom: 14 },
-  metricBox: {
-    flex: 1,
-    backgroundColor: '#0E131C',
-    borderRadius: 8,
-    padding: 10,
-    alignItems: 'center',
-  },
-  metricValue: { color: '#F9FAFB', fontSize: 18, fontWeight: '700' },
-  metricLabel: { color: '#9CA3AF', fontSize: 11, marginTop: 2 },
-  ringLabel: { color: '#9CA3AF', fontSize: 11, marginBottom: 6 },
-  ringBarRow: {
-    height: 36,
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    gap: 2,
-    backgroundColor: '#0E131C',
-    borderRadius: 6,
-    padding: 4,
-  },
-  ringBar: { flex: 1, borderRadius: 2 },
-  ringBarActive: { backgroundColor: '#3B82F6' },
-  ringBarEmpty: { backgroundColor: '#1F2937' },
+  watchUrl: { color: '#ECFDF5', fontSize: 12, marginTop: 2 },
   errorBanner: {
-    backgroundColor: '#3B181E',
+    backgroundColor: '#450A0A',
     borderColor: '#EF4444',
     borderWidth: 1,
-    borderRadius: 8,
+    borderRadius: 10,
     padding: 10,
-    marginBottom: 14,
+    marginBottom: 12,
   },
   errorBannerText: { color: '#FCA5A5', fontSize: 12 },
-  sectionLabel: {
-    color: '#9CA3AF',
-    fontSize: 12,
-    fontWeight: '600',
+  card: {
+    backgroundColor: '#111622',
+    borderColor: '#1E293B',
+    borderWidth: 1,
+    borderRadius: 14,
+    padding: 12,
+    marginBottom: 12,
+  },
+  groupTitle: {
+    color: '#94A3B8',
+    fontSize: 11,
+    fontWeight: '700',
     textTransform: 'uppercase',
     marginBottom: 8,
   },
-  toggleRow: { flexDirection: 'row', gap: 8, marginBottom: 12 },
-  toggleBtn: {
-    flex: 1,
-    backgroundColor: '#151B26',
-    borderColor: '#263042',
+  input: {
+    backgroundColor: '#080B12',
+    borderColor: '#1E293B',
     borderWidth: 1,
-    borderRadius: 8,
-    paddingVertical: 10,
-    alignItems: 'center',
-  },
-  toggleBtnActive: { borderColor: '#3B82F6', backgroundColor: '#182438' },
-  toggleBtnText: { color: '#D1D5DB', fontWeight: '600', fontSize: 12 },
-  toggleBtnTextActive: { color: '#60A5FA' },
-  thermalWarning: {
-    backgroundColor: '#271D0B',
-    borderColor: '#D97706',
-    borderWidth: 1,
-    borderRadius: 8,
-    padding: 10,
-    marginBottom: 14,
-  },
-  thermalWarningText: { color: '#FCD34D', fontSize: 12, lineHeight: 17 },
-  mainActionBtn: {
     borderRadius: 10,
-    paddingVertical: 15,
+    color: '#F8FAFC',
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 14,
+    marginBottom: 8,
+  },
+  descInput: { minHeight: 52, textAlignVertical: 'top' },
+  pillRow: { flexDirection: 'row', gap: 6, flexWrap: 'wrap', marginBottom: 8 },
+  pill: {
+    backgroundColor: '#0B0F19',
+    borderColor: '#1E293B',
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+  },
+  pillActive: { borderColor: '#3B82F6', backgroundColor: '#172554' },
+  pillSuccess: { borderColor: '#10B981', backgroundColor: '#064E3B' },
+  pillText: { color: '#CBD5E1', fontWeight: '700', fontSize: 12 },
+  pillTextActive: { color: '#60A5FA' },
+  goLiveBtn: {
+    borderRadius: 14,
+    paddingVertical: 16,
     alignItems: 'center',
-    marginTop: 4,
+    marginTop: 2,
   },
   startBtn: { backgroundColor: '#2563EB' },
   stopBtn: { backgroundColor: '#DC2626' },
-  mainActionText: { color: '#FFFFFF', fontWeight: '800', fontSize: 16 },
+  goLiveText: { color: '#FFFFFF', fontWeight: '800', fontSize: 16 },
   secondaryBtn: {
     marginTop: 10,
-    backgroundColor: '#151B26',
-    borderColor: '#374151',
+    backgroundColor: '#111622',
+    borderColor: '#1E293B',
     borderWidth: 1,
-    borderRadius: 10,
+    borderRadius: 12,
     paddingVertical: 12,
     alignItems: 'center',
   },
-  secondaryBtnText: { color: '#E5E7EB', fontWeight: '600', fontSize: 14 },
+  secondaryBtnText: { color: '#E2E8F0', fontWeight: '600', fontSize: 14 },
 });

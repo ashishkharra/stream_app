@@ -16,6 +16,10 @@ interface NativeStreamBridgeSpec {
     bitrateKbps: number;
     sourceMode: string;
     aspectRatio: string;
+    audioMode: string;
+    zoom: number;
+    panX: number;
+    panY: number;
   }) => Promise<boolean>;
   stopStream: () => Promise<boolean>;
   getStats: () => Promise<{
@@ -26,6 +30,7 @@ interface NativeStreamBridgeSpec {
     reconnectAttempt: number;
   }>;
   switchCamera: () => Promise<boolean>;
+  updateCropZoom: (zoom: number, panX: number, panY: number) => Promise<boolean>;
   pickImageBase64: () => Promise<{
     base64: string;
     mimeType: string;
@@ -60,6 +65,10 @@ export const StreamBridge = {
       bitrateKbps: profile.bitrateKbps,
       sourceMode: profile.sourceMode,
       aspectRatio: profile.aspectRatio || '16:9',
+      audioMode: profile.audioMode || 'game_and_mic',
+      zoom: profile.zoom ?? 1.0,
+      panX: profile.panX ?? 50,
+      panY: profile.panY ?? 50,
     });
   },
 
@@ -88,6 +97,17 @@ export const StreamBridge = {
       return false;
     }
     return NativeStreamModule.switchCamera();
+  },
+
+  async updateCropZoom(
+    zoom: number,
+    panX: number,
+    panY: number,
+  ): Promise<boolean> {
+    if (!NativeStreamModule?.updateCropZoom) {
+      return false;
+    }
+    return NativeStreamModule.updateCropZoom(zoom, panX, panY);
   },
 
   async pickImageBase64(): Promise<{ base64: string; mimeType: string } | null> {

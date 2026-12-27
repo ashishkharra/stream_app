@@ -107,29 +107,36 @@ export default function App() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#0B0F17' },
+  root: { flex: 1, backgroundColor: '#07090F' },
   header: {
     paddingHorizontal: 16,
-    paddingTop: 10,
+    paddingTop: 12,
     paddingBottom: 12,
-    borderBottomColor: '#1F2937',
+    backgroundColor: '#0B0F19',
+    borderBottomColor: '#1A2234',
     borderBottomWidth: 1,
   },
   title: {
-    color: '#F9FAFB',
-    fontSize: 18,
+    color: '#F8FAFC',
+    fontSize: 20,
     fontWeight: '800',
+    letterSpacing: 0.3,
     marginBottom: 10,
   },
-  tabBar: { flexDirection: 'row', gap: 8 },
+  tabBar: {
+    flexDirection: 'row',
+    backgroundColor: '#111827',
+    borderRadius: 10,
+    padding: 3,
+    gap: 4,
+  },
   tabBtn: {
     flex: 1,
     paddingVertical: 8,
     borderRadius: 8,
-    backgroundColor: '#151B26',
     alignItems: 'center',
   },
   tabBtnActive: { backgroundColor: '#2563EB' },
-  tabText: { color: '#9CA3AF', fontWeight: '700', fontSize: 13 },
+  tabText: { color: '#94A3B8', fontWeight: '700', fontSize: 13 },
   tabTextActive: { color: '#FFFFFF' },
 });

@@ -170,6 +170,12 @@ class StreamBridgeModule(
   }
 
   @ReactMethod
+  fun updateCropZoom(zoom: Double, panX: Double, panY: Double, promise: Promise) {
+    StreamStateBus.activeEngine?.applyCropZoom(zoom.toFloat(), panX.toFloat(), panY.toFloat())
+    promise.resolve(true)
+  }
+
+  @ReactMethod
   fun pickImageBase64(promise: Promise) {
     val activity = reactContext.currentActivity
     if (activity == null) {
@@ -219,6 +225,22 @@ class StreamBridgeModule(
       putExtra(
         StreamForegroundService.EXTRA_ASPECT_RATIO,
         if (profile.hasKey("aspectRatio")) profile.getString("aspectRatio") ?: "16:9" else "16:9",
+      )
+      putExtra(
+        StreamForegroundService.EXTRA_AUDIO_MODE,
+        if (profile.hasKey("audioMode")) profile.getString("audioMode") ?: "game_and_mic" else "game_and_mic",
+      )
+      putExtra(
+        StreamForegroundService.EXTRA_ZOOM,
+        if (profile.hasKey("zoom")) profile.getDouble("zoom").toFloat() else 1.0f,
+      )
+      putExtra(
+        StreamForegroundService.EXTRA_PAN_X,
+        if (profile.hasKey("panX")) profile.getDouble("panX").toFloat() else 50.0f,
+      )
+      putExtra(
+        StreamForegroundService.EXTRA_PAN_Y,
+        if (profile.hasKey("panY")) profile.getDouble("panY").toFloat() else 50.0f,
       )
       if (projectionResultCode != null && projectionData != null) {
         putExtra(StreamForegroundService.EXTRA_PROJECTION_RESULT_CODE, projectionResultCode)

@@ -2,12 +2,18 @@ package com.rtmpspush.stream
 
 import android.content.Context
 import android.media.projection.MediaProjection
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import com.pedro.common.ConnectChecker
+import com.pedro.encoder.input.gl.render.filters.CropFilterRender
+import com.pedro.encoder.input.gl.render.filters.NoFilterRender
+import com.pedro.encoder.input.sources.audio.InternalAudioSource
 import com.pedro.encoder.input.sources.audio.MicrophoneSource
+import com.pedro.encoder.input.sources.audio.MixAudioSource
 import com.pedro.encoder.input.sources.video.NoVideoSource
 import com.pedro.encoder.input.sources.video.ScreenSource
+import com.pedro.encoder.utils.gl.AspectRatioMode
 import com.pedro.extrasources.CameraXSource
 import com.pedro.library.generic.GenericStream
 import java.util.concurrent.atomic.AtomicBoolean
@@ -21,6 +27,10 @@ data class StreamConfig(
   val bitrateKbps: Int,
   val sourceMode: String,
   val aspectRatio: String = "16:9",
+  val audioMode: String = "game_and_mic",
+  val zoom: Float = 1.0f,
+  val panX: Float = 50.0f,
+  val panY: Float = 50.0f,
 )
 
 class RtmpEncoderEngine(
@@ -40,6 +50,7 @@ class RtmpEncoderEngine(
   private var currentBitrateKbps: Int = 0
   private var telemetryRunnable: Runnable? = null
   private var reconnectRunnable: Runnable? = null
+  private var cropFilter: CropFilterRender? = null
 
   fun validateRtmpsTarget(ingestUrl: String, streamKey: String): String {
     val cleanUrl = ingestUrl.trim().trimEnd('/')
@@ -58,7 +69,6 @@ class RtmpEncoderEngine(
   }
 
   fun start(config: StreamConfig, mediaProjection: MediaProjection? = null) {
-    // Ensure any previous session on the same or another slot is cleanly torn down first
     stopInternal(emitIdle = false)
     isUserStopping.set(false)
     reconnectIndex.set(0)
@@ -83,7 +93,17 @@ class RtmpEncoderEngine(
         CameraXSource(context)
       }
 
-      val stream = GenericStream(context, this, videoSource, MicrophoneSource())
+      val audioSource = if (config.sourceMode == "screen" && mediaProjection != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        when (config.audioMode) {
+          "game_only" -> InternalAudioSource(mediaProjection)
+          "mic_only" -> MicrophoneSource()
+          else -> MixAudioSource(mediaProjection)
+        }
+      } else {
+        MicrophoneSource()
+      }
+
+      val stream = GenericStream(context, this, videoSource, audioSource)
       genericStream = stream
 
       val (baseW, baseH) = when (config.resolution) {
@@ -96,7 +116,7 @@ class RtmpEncoderEngine(
         baseW to baseH
       }
       val clampedFps = config.fps.coerceIn(15, 60)
-      val clampedBitrateKbps = config.bitrateKbps.coerceIn(1000, 10000)
+      val clampedBitrateKbps = config.bitrateKbps.coerceIn(1000, 15000)
 
       if (config.sourceMode == "screen") {
         val projection = mediaProjection
@@ -104,6 +124,12 @@ class RtmpEncoderEngine(
         stream.getGlInterface().setForceRender(true, clampedFps)
         stream.getGlInterface().setCameraOrientation(0)
         stream.changeVideoSource(ScreenSource(context, projection))
+      }
+
+      if (config.aspectRatio == "9:16") {
+        stream.getGlInterface().setAspectRatioMode(AspectRatioMode.FILL)
+      } else {
+        stream.getGlInterface().setAspectRatioMode(AspectRatioMode.Adjust)
       }
 
       val videoPrepared = stream.prepareVideo(
@@ -114,7 +140,7 @@ class RtmpEncoderEngine(
         2,
         0,
       )
-      val audioPrepared = stream.prepareAudio(44100, true, 128 * 1000)
+      val audioPrepared = stream.prepareAudio(44100, true, 192 * 1000)
 
       if (!videoPrepared || !audioPrepared) {
         StreamStateBus.updateState("error", 0, "Failed to initialize hardware H.264/AAC encoder")
@@ -122,12 +148,33 @@ class RtmpEncoderEngine(
         return
       }
 
+      applyCropZoom(config.zoom, config.panX, config.panY)
       stream.startStream(fullUrl)
       startTelemetryLoop(clampedFps)
     } catch (e: Exception) {
       StreamStateBus.updateState("error", 0, e.message ?: "Unable to start RTMPS encoder")
       stopInternal(emitIdle = false)
     }
+  }
+
+  fun applyCropZoom(zoom: Float, panX: Float, panY: Float) {
+    val stream = genericStream ?: return
+    val safeZoom = zoom.coerceIn(1.0f, 3.0f)
+    if (safeZoom <= 1.01f) {
+      cropFilter = null
+      stream.getGlInterface().setFilter(NoFilterRender())
+      return
+    }
+    val widthPct = (100f / safeZoom).coerceIn(20f, 100f)
+    val heightPct = (100f / safeZoom).coerceIn(20f, 100f)
+    val leftPct = ((100f - widthPct) * (panX.coerceIn(0f, 100f) / 100f)).coerceIn(0f, 100f - widthPct)
+    val topPct = ((100f - heightPct) * (panY.coerceIn(0f, 100f) / 100f)).coerceIn(0f, 100f - heightPct)
+
+    val filter = cropFilter ?: CropFilterRender().also {
+      cropFilter = it
+      stream.getGlInterface().setFilter(it)
+    }
+    filter.setCropArea(leftPct, topPct, widthPct, heightPct)
   }
 
   fun switchCamera(): Boolean {
@@ -149,6 +196,7 @@ class RtmpEncoderEngine(
     reconnectRunnable = null
     telemetryRunnable?.let { mainHandler.removeCallbacks(it) }
     telemetryRunnable = null
+    cropFilter = null
 
     try {
       genericStream?.let { stream ->

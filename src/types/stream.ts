@@ -6,6 +6,8 @@ export type ResolutionPreset = '720p30' | '1080p30' | '1080p60';
 
 export type AspectRatio = '16:9' | '9:16';
 
+export type AudioMode = 'game_and_mic' | 'game_only' | 'mic_only';
+
 export type PrivacyStatus = 'unlisted' | 'public' | 'private';
 
 export type SessionState =
@@ -25,6 +27,10 @@ export interface StreamProfile {
   bitrateKbps: number;
   sourceMode: SourceMode;
   aspectRatio: AspectRatio;
+  audioMode: AudioMode;
+  zoom: number;
+  panX: number;
+  panY: number;
 }
 
 export interface AppConfig {

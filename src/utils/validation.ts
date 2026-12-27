@@ -14,29 +14,27 @@ export const RESOLUTION_PRESETS: Record<
   }
 > = {
   '720p30': {
-    label: '720p30 (Default)',
+    label: '720p30',
     width: 1280,
     height: 720,
     fps: 30,
-    bitrateKbps: 3500,
+    bitrateKbps: 4500,
   },
   '1080p30': {
     label: '1080p30',
     width: 1920,
     height: 1080,
     fps: 30,
-    bitrateKbps: 6000,
-    warning:
-      '1080p30 increases CPU/GPU heat and uplink demand. Devices may thermally throttle on cellular.',
+    bitrateKbps: 8000,
   },
   '1080p60': {
-    label: '1080p60 (Hard Max)',
+    label: '1080p60 HD',
     width: 1920,
     height: 1080,
     fps: 60,
-    bitrateKbps: 9000,
+    bitrateKbps: 12000,
     warning:
-      '1080p60 is the hard encoder cap. High thermal load and 9 Mbps uplink required; expect thermal throttling during long sessions.',
+      'Full HD 1080p60 at 12 Mbps — best quality for gaming & Shorts. Ensure strong Wi-Fi/5G.',
   },
 };
 
@@ -47,11 +45,15 @@ export function createDefaultProfile(id: SlotId): StreamProfile {
     label: `Slot ${num}`,
     ingestUrl: DEFAULT_YOUTUBE_RTMPS_URL,
     streamKey: '',
-    resolution: '720p30',
-    fps: 30,
-    bitrateKbps: 3500,
-    sourceMode: 'camera',
+    resolution: '1080p60',
+    fps: 60,
+    bitrateKbps: 12000,
+    sourceMode: 'screen',
     aspectRatio: '16:9',
+    audioMode: 'game_and_mic',
+    zoom: 1.0,
+    panX: 50,
+    panY: 50,
   };
 }
 
