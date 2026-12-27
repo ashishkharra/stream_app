@@ -31,12 +31,13 @@ import {
 
 interface LiveStudioScreenProps {
   onOpenSlots: () => void;
+  onOpenPreview: () => void;
 }
 
 const PRIVACY_OPTIONS: PrivacyStatus[] = ['unlisted', 'public', 'private'];
 const RESOLUTION_OPTIONS: ResolutionPreset[] = ['720p30', '1080p30', '1080p60'];
 const ASPECT_OPTIONS: { value: AspectRatio; label: string }[] = [
-  { value: '16:9', label: '16:9 Full' },
+  { value: '16:9', label: '16:9 Landscape' },
   { value: '9:16', label: '9:16 Shorts' },
 ];
 const AUDIO_OPTIONS: { value: AudioMode; label: string }[] = [
@@ -52,7 +53,10 @@ function formatDuration(totalSeconds: number): string {
   return [hrs, mins, secs].map(v => String(v).padStart(2, '0')).join(':');
 }
 
-export function LiveStudioScreen({ onOpenSlots }: LiveStudioScreenProps) {
+export function LiveStudioScreen({
+  onOpenSlots,
+  onOpenPreview,
+}: LiveStudioScreenProps) {
   const profiles = useStreamStore(s => s.profiles);
   const activeSlotId = useStreamStore(s => s.activeSlotId);
   const appConfig = useStreamStore(s => s.appConfig);
@@ -87,19 +91,6 @@ export function LiveStudioScreen({ onOpenSlots }: LiveStudioScreenProps) {
 
   const profile = profiles[activeSlotId] || createDefaultProfile(activeSlotId);
   const isStreaming = sessionState !== 'idle' && sessionState !== 'error';
-  const zoom = profile.zoom ?? 1.0;
-  const panX = profile.panX ?? 50;
-  const panY = profile.panY ?? 50;
-
-  const updateCrop = async (nextZoom: number, nextPanX: number, nextPanY: number) => {
-    const z = Math.min(3.0, Math.max(1.0, Number(nextZoom.toFixed(1))));
-    const px = Math.min(100, Math.max(0, nextPanX));
-    const py = Math.min(100, Math.max(0, nextPanY));
-    await saveSlotProfile({ ...profile, zoom: z, panX: px, panY: py });
-    if (isStreaming) {
-      await StreamBridge.updateCropZoom(z, px, py);
-    }
-  };
 
   const handleSourceChange = async (sourceMode: SourceMode) => {
     if (isStreaming) return;
@@ -231,7 +222,7 @@ export function LiveStudioScreen({ onOpenSlots }: LiveStudioScreenProps) {
       style={styles.container}
       contentContainerStyle={styles.content}
       keyboardShouldPersistTaps="handled">
-      {/* Compact Live Status Pill */}
+      {/* Live Status Bar */}
       <View style={styles.liveCard}>
         <View style={styles.rowBetween}>
           <View style={styles.channelWrap}>
@@ -286,9 +277,10 @@ export function LiveStudioScreen({ onOpenSlots }: LiveStudioScreenProps) {
         </View>
       )}
 
-      {/* Stream Details */}
+      {/* Step 1: Stream Details */}
       {!useManualKeyFallback ? (
         <View style={styles.card}>
+          <Text style={styles.sectionHeader}>1. Stream Details</Text>
           <TextInput
             style={styles.input}
             value={streamTitle}
@@ -306,7 +298,7 @@ export function LiveStudioScreen({ onOpenSlots }: LiveStudioScreenProps) {
             multiline
             editable={!isStreaming}
           />
-          <View style={styles.pillRow}>
+          <View style={styles.equalRow}>
             {PRIVACY_OPTIONS.map(opt => {
               const active = privacyStatus === opt;
               return (
@@ -314,7 +306,7 @@ export function LiveStudioScreen({ onOpenSlots }: LiveStudioScreenProps) {
                   key={opt}
                   disabled={isStreaming}
                   onPress={() => setStreamMeta({ privacyStatus: opt })}
-                  style={[styles.pill, active && styles.pillActive]}>
+                  style={[styles.equalBtn, active && styles.pillActive]}>
                   <Text
                     style={[styles.pillText, active && styles.pillTextActive]}>
                     {opt.toUpperCase()}
@@ -325,19 +317,20 @@ export function LiveStudioScreen({ onOpenSlots }: LiveStudioScreenProps) {
             <Pressable
               onPress={handlePickThumbnail}
               disabled={isStreaming}
-              style={[styles.pill, thumbnailBase64 ? styles.pillSuccess : null]}>
+              style={[styles.equalBtn, thumbnailBase64 ? styles.pillSuccess : null]}>
               <Text style={styles.pillText}>
-                {thumbnailBase64 ? 'Thumb ✓' : '+ Thumbnail'}
+                {thumbnailBase64 ? 'Thumb ✓' : '+ Thumb'}
               </Text>
             </Pressable>
           </View>
         </View>
       ) : null}
 
-      {/* Capture, Quality & Aspect */}
+      {/* Step 2: Video, Aspect & Framing */}
       <View style={styles.card}>
-        <Text style={styles.groupTitle}>Capture & Quality</Text>
-        <View style={styles.pillRow}>
+        <Text style={styles.sectionHeader}>2. Source & Video</Text>
+
+        <View style={styles.equalRow}>
           {(['screen', 'camera'] as SourceMode[]).map(mode => {
             const active = profile.sourceMode === mode;
             return (
@@ -345,13 +338,16 @@ export function LiveStudioScreen({ onOpenSlots }: LiveStudioScreenProps) {
                 key={mode}
                 disabled={isStreaming}
                 onPress={() => handleSourceChange(mode)}
-                style={[styles.pill, active && styles.pillActive]}>
+                style={[styles.equalBtn, active && styles.pillActive]}>
                 <Text style={[styles.pillText, active && styles.pillTextActive]}>
                   {mode === 'screen' ? 'Game / Screen' : 'Camera'}
                 </Text>
               </Pressable>
             );
           })}
+        </View>
+
+        <View style={styles.equalRow}>
           {ASPECT_OPTIONS.map(opt => {
             const active = (profile.aspectRatio || '16:9') === opt.value;
             return (
@@ -359,7 +355,7 @@ export function LiveStudioScreen({ onOpenSlots }: LiveStudioScreenProps) {
                 key={opt.value}
                 disabled={isStreaming}
                 onPress={() => handleAspectChange(opt.value)}
-                style={[styles.pill, active && styles.pillActive]}>
+                style={[styles.equalBtn, active && styles.pillActive]}>
                 <Text style={[styles.pillText, active && styles.pillTextActive]}>
                   {opt.label}
                 </Text>
@@ -368,7 +364,14 @@ export function LiveStudioScreen({ onOpenSlots }: LiveStudioScreenProps) {
           })}
         </View>
 
-        <View style={styles.pillRow}>
+        <Pressable onPress={onOpenPreview} style={styles.previewBtn}>
+          <Text style={styles.previewBtnText}>
+            Preview & Adjust Screen Crop ({profile.aspectRatio || '16:9'} •{' '}
+            {(profile.zoom ?? 1.0).toFixed(1)}x) →
+          </Text>
+        </Pressable>
+
+        <View style={styles.equalRow}>
           {RESOLUTION_OPTIONS.map(res => {
             const active = profile.resolution === res;
             return (
@@ -376,7 +379,7 @@ export function LiveStudioScreen({ onOpenSlots }: LiveStudioScreenProps) {
                 key={res}
                 disabled={isStreaming}
                 onPress={() => handlePresetChange(res)}
-                style={[styles.pill, active && styles.pillActive]}>
+                style={[styles.equalBtn, active && styles.pillActive]}>
                 <Text style={[styles.pillText, active && styles.pillTextActive]}>
                   {RESOLUTION_PRESETS[res].label}
                 </Text>
@@ -387,8 +390,8 @@ export function LiveStudioScreen({ onOpenSlots }: LiveStudioScreenProps) {
 
         {profile.sourceMode === 'screen' ? (
           <>
-            <Text style={styles.groupTitle}>Game & Mic Audio</Text>
-            <View style={styles.pillRow}>
+            <Text style={styles.subGroupTitle}>Game & Mic Audio</Text>
+            <View style={styles.equalRow}>
               {AUDIO_OPTIONS.map(opt => {
                 const active = (profile.audioMode || 'game_and_mic') === opt.value;
                 return (
@@ -396,7 +399,7 @@ export function LiveStudioScreen({ onOpenSlots }: LiveStudioScreenProps) {
                     key={opt.value}
                     disabled={isStreaming}
                     onPress={() => handleAudioChange(opt.value)}
-                    style={[styles.pill, active && styles.pillActive]}>
+                    style={[styles.equalBtn, active && styles.pillActive]}>
                     <Text
                       style={[
                         styles.pillText,
@@ -410,49 +413,6 @@ export function LiveStudioScreen({ onOpenSlots }: LiveStudioScreenProps) {
             </View>
           </>
         ) : null}
-      </View>
-
-      {/* Live Zoom & Crop (especially for 9:16 Shorts) */}
-      <View style={styles.card}>
-        <View style={styles.rowBetween}>
-          <Text style={styles.groupTitle}>Crop & Zoom ({zoom.toFixed(1)}x)</Text>
-          <Pressable onPress={() => updateCrop(1.0, 50, 50)}>
-            <Text style={styles.linkText}>Reset</Text>
-          </Pressable>
-        </View>
-
-        <View style={styles.pillRow}>
-          <Pressable
-            onPress={() => updateCrop(zoom - 0.2, panX, panY)}
-            style={styles.pill}>
-            <Text style={styles.pillText}>Zoom Out -</Text>
-          </Pressable>
-          <Pressable
-            onPress={() => updateCrop(zoom + 0.2, panX, panY)}
-            style={styles.pill}>
-            <Text style={styles.pillText}>Zoom In +</Text>
-          </Pressable>
-          <Pressable
-            onPress={() => updateCrop(zoom, panX - 15, panY)}
-            style={styles.pill}>
-            <Text style={styles.pillText}>◀</Text>
-          </Pressable>
-          <Pressable
-            onPress={() => updateCrop(zoom, panX + 15, panY)}
-            style={styles.pill}>
-            <Text style={styles.pillText}>▶</Text>
-          </Pressable>
-          <Pressable
-            onPress={() => updateCrop(zoom, panX, panY - 15)}
-            style={styles.pill}>
-            <Text style={styles.pillText}>▲</Text>
-          </Pressable>
-          <Pressable
-            onPress={() => updateCrop(zoom, panX, panY + 15)}
-            style={styles.pill}>
-            <Text style={styles.pillText}>▼</Text>
-          </Pressable>
-        </View>
       </View>
 
       <Pressable
@@ -534,14 +494,21 @@ const styles = StyleSheet.create({
     borderColor: '#1E293B',
     borderWidth: 1,
     borderRadius: 14,
-    padding: 12,
+    padding: 14,
     marginBottom: 12,
   },
-  groupTitle: {
+  sectionHeader: {
+    color: '#F8FAFC',
+    fontSize: 13,
+    fontWeight: '800',
+    marginBottom: 10,
+  },
+  subGroupTitle: {
     color: '#94A3B8',
     fontSize: 11,
     fontWeight: '700',
     textTransform: 'uppercase',
+    marginTop: 4,
     marginBottom: 8,
   },
   input: {
@@ -555,20 +522,31 @@ const styles = StyleSheet.create({
     fontSize: 14,
     marginBottom: 8,
   },
-  descInput: { minHeight: 52, textAlignVertical: 'top' },
-  pillRow: { flexDirection: 'row', gap: 6, flexWrap: 'wrap', marginBottom: 8 },
-  pill: {
+  descInput: { minHeight: 50, textAlignVertical: 'top' },
+  equalRow: { flexDirection: 'row', gap: 8, marginBottom: 10 },
+  equalBtn: {
+    flex: 1,
     backgroundColor: '#0B0F19',
     borderColor: '#1E293B',
     borderWidth: 1,
-    borderRadius: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
+    borderRadius: 9,
+    paddingVertical: 10,
+    alignItems: 'center',
   },
   pillActive: { borderColor: '#3B82F6', backgroundColor: '#172554' },
   pillSuccess: { borderColor: '#10B981', backgroundColor: '#064E3B' },
   pillText: { color: '#CBD5E1', fontWeight: '700', fontSize: 12 },
   pillTextActive: { color: '#60A5FA' },
+  previewBtn: {
+    backgroundColor: '#0F172A',
+    borderColor: '#3B82F6',
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingVertical: 11,
+    alignItems: 'center',
+    marginBottom: 10,
+  },
+  previewBtnText: { color: '#93C5FD', fontWeight: '700', fontSize: 13 },
   goLiveBtn: {
     borderRadius: 14,
     paddingVertical: 16,

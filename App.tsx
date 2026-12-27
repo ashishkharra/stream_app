@@ -9,11 +9,12 @@ import {
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StreamBridge } from './src/native/StreamBridge';
+import { FramingPreviewScreen } from './src/screens/FramingPreviewScreen';
 import { LiveStudioScreen } from './src/screens/LiveStudioScreen';
 import { SlotsScreen } from './src/screens/SlotsScreen';
 import { useStreamStore } from './src/state/useStreamStore';
 
-type Tab = 'studio' | 'slots';
+type Tab = 'studio' | 'slots' | 'preview';
 
 export default function App() {
   const [tab, setTab] = useState<Tab>('studio');
@@ -97,7 +98,12 @@ export default function App() {
         </View>
 
         {tab === 'studio' ? (
-          <LiveStudioScreen onOpenSlots={() => setTab('slots')} />
+          <LiveStudioScreen
+            onOpenSlots={() => setTab('slots')}
+            onOpenPreview={() => setTab('preview')}
+          />
+        ) : tab === 'preview' ? (
+          <FramingPreviewScreen onDone={() => setTab('studio')} />
         ) : (
           <SlotsScreen onOpenStudio={() => setTab('studio')} />
         )}
