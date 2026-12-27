@@ -208,6 +208,11 @@ class StreamBridgeModule(
     projectionResultCode: Int?,
     projectionData: Intent?,
   ) {
+    StreamStateBus.customTopBannerBase64 =
+      if (profile.hasKey("topBannerBase64")) profile.getString("topBannerBase64") else null
+    StreamStateBus.customBottomBannerBase64 =
+      if (profile.hasKey("bottomBannerBase64")) profile.getString("bottomBannerBase64") else null
+
     val intent = Intent(reactContext, StreamForegroundService::class.java).apply {
       action = StreamForegroundService.ACTION_START_STREAM
       putExtra(StreamForegroundService.EXTRA_INGEST_URL, profile.getString("ingestUrl") ?: "")

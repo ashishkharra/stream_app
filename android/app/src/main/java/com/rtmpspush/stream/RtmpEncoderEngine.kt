@@ -1,13 +1,17 @@
 package com.rtmpspush.stream
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.media.projection.MediaProjection
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.util.Base64
 import com.pedro.common.ConnectChecker
 import com.pedro.encoder.input.gl.render.filters.CropFilterRender
 import com.pedro.encoder.input.gl.render.filters.NoFilterRender
+import com.pedro.encoder.input.gl.render.filters.`object`.ImageObjectFilterRender
 import com.pedro.encoder.input.sources.audio.InternalAudioSource
 import com.pedro.encoder.input.sources.audio.MicrophoneSource
 import com.pedro.encoder.input.sources.audio.MixAudioSource
@@ -16,6 +20,7 @@ import com.pedro.encoder.input.sources.video.ScreenSource
 import com.pedro.encoder.utils.gl.AspectRatioMode
 import com.pedro.extrasources.CameraXSource
 import com.pedro.library.generic.GenericStream
+import com.rtmpspush.R
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -149,6 +154,9 @@ class RtmpEncoderEngine(
       }
 
       applyCropZoom(config.zoom, config.panX, config.panY)
+      if (config.aspectRatio == "9:16") {
+        applyShortsBanners(stream)
+      }
       stream.startStream(fullUrl)
       startTelemetryLoop(clampedFps)
     } catch (e: Exception) {
@@ -159,10 +167,15 @@ class RtmpEncoderEngine(
 
   fun applyCropZoom(zoom: Float, panX: Float, panY: Float) {
     val stream = genericStream ?: return
+    val gl = stream.getGlInterface()
     val safeZoom = zoom.coerceIn(1.0f, 3.0f)
     if (safeZoom <= 1.01f) {
       cropFilter = null
-      stream.getGlInterface().setFilter(NoFilterRender())
+      if (gl.filtersCount() > 0) {
+        gl.setFilter(0, NoFilterRender())
+      } else {
+        gl.addFilter(NoFilterRender())
+      }
       return
     }
     val widthPct = (100f / safeZoom).coerceIn(20f, 100f)
@@ -172,9 +185,51 @@ class RtmpEncoderEngine(
 
     val filter = cropFilter ?: CropFilterRender().also {
       cropFilter = it
-      stream.getGlInterface().setFilter(it)
+      if (gl.filtersCount() > 0) {
+        gl.setFilter(0, it)
+      } else {
+        gl.addFilter(it)
+      }
     }
     filter.setCropArea(leftPct, topPct, widthPct, heightPct)
+  }
+
+  private fun decodeBannerBitmap(customBase64: String?, fallbackResId: Int): Bitmap? {
+    if (!customBase64.isNullOrBlank()) {
+      try {
+        val clean = customBase64.replace(Regex("^data:image/\\w+;base64,"), "")
+        val bytes = Base64.decode(clean, Base64.DEFAULT)
+        val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+        if (bmp != null) return bmp
+      } catch (_: Exception) {
+        // Fallback to bundled drawable
+      }
+    }
+    return BitmapFactory.decodeResource(context.resources, fallbackResId)
+  }
+
+  private fun applyShortsBanners(stream: GenericStream) {
+    val gl = stream.getGlInterface()
+    val topBmp = decodeBannerBitmap(StreamStateBus.customTopBannerBase64, R.drawable.shorts_top_banner)
+    val bottomBmp = decodeBannerBitmap(StreamStateBus.customBottomBannerBase64, R.drawable.shorts_bottom_banner)
+
+    if (topBmp != null) {
+      val topFilter = ImageObjectFilterRender().apply {
+        setImage(topBmp)
+        setScale(100f, 22f)
+        setPosition(0f, 0f)
+      }
+      gl.addFilter(topFilter)
+    }
+
+    if (bottomBmp != null) {
+      val bottomFilter = ImageObjectFilterRender().apply {
+        setImage(bottomBmp)
+        setScale(100f, 22f)
+        setPosition(0f, 78f)
+      }
+      gl.addFilter(bottomFilter)
+    }
   }
 
   fun switchCamera(): Boolean {

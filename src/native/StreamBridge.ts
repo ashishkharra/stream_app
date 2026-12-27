@@ -20,6 +20,8 @@ interface NativeStreamBridgeSpec {
     zoom: number;
     panX: number;
     panY: number;
+    topBannerBase64?: string;
+    bottomBannerBase64?: string;
   }) => Promise<boolean>;
   stopStream: () => Promise<boolean>;
   getStats: () => Promise<{
@@ -69,6 +71,12 @@ export const StreamBridge = {
       zoom: profile.zoom ?? 1.0,
       panX: profile.panX ?? 50,
       panY: profile.panY ?? 50,
+      ...(profile.topBannerBase64
+        ? { topBannerBase64: profile.topBannerBase64 }
+        : {}),
+      ...(profile.bottomBannerBase64
+        ? { bottomBannerBase64: profile.bottomBannerBase64 }
+        : {}),
     });
   },
 

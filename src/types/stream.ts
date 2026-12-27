@@ -31,6 +31,8 @@ export interface StreamProfile {
   zoom: number;
   panX: number;
   panY: number;
+  topBannerBase64?: string | null;
+  bottomBannerBase64?: string | null;
 }
 
 export interface AppConfig {

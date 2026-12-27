@@ -29,6 +29,9 @@ object StreamStateBus {
 
   @Volatile var activeEngine: RtmpEncoderEngine? = null
 
+  @Volatile var customTopBannerBase64: String? = null
+  @Volatile var customBottomBannerBase64: String? = null
+
   private val listeners = CopyOnWriteArraySet<Listener>()
 
   fun addListener(listener: Listener) {

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  Image,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -10,6 +11,9 @@ import { StreamBridge } from '../native/StreamBridge';
 import { useStreamStore } from '../state/useStreamStore';
 import { AspectRatio } from '../types/stream';
 import { createDefaultProfile } from '../utils/validation';
+
+const DEFAULT_TOP_BANNER = require('../assets/shorts_top_banner.png');
+const DEFAULT_BOTTOM_BANNER = require('../assets/shorts_bottom_banner.png');
 
 interface FramingPreviewScreenProps {
   onDone: () => void;
@@ -30,23 +34,28 @@ export function FramingPreviewScreen({ onDone }: FramingPreviewScreenProps) {
   const [zoom, setZoom] = useState<number>(profile.zoom ?? 1.0);
   const [panX, setPanX] = useState<number>(profile.panX ?? 50);
   const [panY, setPanY] = useState<number>(profile.panY ?? 50);
+  const [topBanner, setTopBanner] = useState<string | null>(
+    profile.topBannerBase64 ?? null,
+  );
+  const [bottomBanner, setBottomBanner] = useState<string | null>(
+    profile.bottomBannerBase64 ?? null,
+  );
 
   const isShorts = aspectRatio === '9:16';
 
-  // Preview viewport dimensions
-  const viewportWidth = isShorts ? 190 : 320;
-  const viewportHeight = isShorts ? 338 : 180;
+  const viewportWidth = isShorts ? 200 : 320;
+  const viewportHeight = isShorts ? 356 : 180;
+  const bannerHeight = isShorts ? Math.round(viewportHeight * 0.22) : 0;
+  const gameAreaHeight = viewportHeight - bannerHeight * 2;
 
-  // Simulated 16:9 landscape game screen inside viewport
-  // In 9:16 FILL mode, height matches viewportHeight so width = viewportHeight * (16/9)
-  const baseSourceWidth = isShorts ? viewportHeight * (16 / 9) : viewportWidth;
-  const baseSourceHeight = isShorts ? viewportHeight : viewportHeight;
+  const baseSourceWidth = isShorts ? gameAreaHeight * (16 / 9) : viewportWidth;
+  const baseSourceHeight = gameAreaHeight;
 
   const scaledWidth = baseSourceWidth * zoom;
   const scaledHeight = baseSourceHeight * zoom;
 
   const maxOffsetX = Math.max(0, scaledWidth - viewportWidth);
-  const maxOffsetY = Math.max(0, scaledHeight - viewportHeight);
+  const maxOffsetY = Math.max(0, scaledHeight - gameAreaHeight);
 
   const offsetX = -(maxOffsetX * (panX / 100));
   const offsetY = -(maxOffsetY * (panY / 100));
@@ -78,6 +87,22 @@ export function FramingPreviewScreen({ onDone }: FramingPreviewScreenProps) {
     }
   };
 
+  const pickBanner = async (which: 'top' | 'bottom') => {
+    if (isStreaming) return;
+    try {
+      const picked = await StreamBridge.pickImageBase64();
+      if (picked?.base64) {
+        if (which === 'top') {
+          setTopBanner(picked.base64);
+        } else {
+          setBottomBanner(picked.base64);
+        }
+      }
+    } catch {
+      // Ignore cancelled pick
+    }
+  };
+
   const handleSaveAndBack = async () => {
     await saveSlotProfile({
       ...profile,
@@ -85,6 +110,8 @@ export function FramingPreviewScreen({ onDone }: FramingPreviewScreenProps) {
       zoom,
       panX,
       panY,
+      topBannerBase64: topBanner,
+      bottomBannerBase64: bottomBanner,
     });
     if (isStreaming) {
       await StreamBridge.updateCropZoom(zoom, panX, panY).catch(() => {});
@@ -98,7 +125,9 @@ export function FramingPreviewScreen({ onDone }: FramingPreviewScreenProps) {
         <View>
           <Text style={styles.title}>Screen Framing Preview</Text>
           <Text style={styles.subtitle}>
-            Adjust how your landscape game fits in {aspectRatio}
+            {isShorts
+              ? 'Top & Bottom Banners + Middle Game Stream'
+              : 'Full-Screen 16:9 Landscape Gameplay'}
           </Text>
         </View>
         <Pressable onPress={handleReset} style={styles.resetBtn}>
@@ -106,7 +135,6 @@ export function FramingPreviewScreen({ onDone }: FramingPreviewScreenProps) {
         </Pressable>
       </View>
 
-      {/* Aspect Switcher */}
       <View style={styles.aspectRow}>
         {(['16:9', '9:16'] as AspectRatio[]).map(mode => {
           const active = aspectRatio === mode;
@@ -132,57 +160,111 @@ export function FramingPreviewScreen({ onDone }: FramingPreviewScreenProps) {
         })}
       </View>
 
-      {/* Visual Output Preview Box */}
       <View style={styles.previewStage}>
         <View
           style={[
             styles.viewport,
             { width: viewportWidth, height: viewportHeight },
           ]}>
-          {/* Dummy Landscape Game Screen */}
+          {isShorts ? (
+            <Image
+              source={
+                topBanner
+                  ? { uri: `data:image/jpeg;base64,${topBanner}` }
+                  : DEFAULT_TOP_BANNER
+              }
+              style={{ width: viewportWidth, height: bannerHeight }}
+              resizeMode="cover"
+            />
+          ) : null}
+
+          {/* Gameplay Window */}
           <View
             style={[
-              styles.dummyGame,
-              {
-                width: scaledWidth,
-                height: scaledHeight,
-                transform: [{ translateX: offsetX }, { translateY: offsetY }],
-              },
+              styles.gameWindow,
+              { width: viewportWidth, height: gameAreaHeight },
             ]}>
-            <View style={styles.gameSky} />
-            <View style={styles.gameGround} />
-            {/* Minimap top-left */}
-            <View style={styles.minimap}>
-              <Text style={styles.hudTiny}>MAP</Text>
-            </View>
-            {/* Kill feed top-right */}
-            <View style={styles.killFeed}>
-              <Text style={styles.hudTiny}>KILL FEED</Text>
-            </View>
-            {/* Center Crosshair & Character Zone */}
-            <View style={styles.centerZone}>
-              <View style={styles.crosshair} />
-              <Text style={styles.centerLabel}>GAMEPLAY / ACTION</Text>
-            </View>
-            {/* Bottom Health / Controls HUD */}
-            <View style={styles.healthBar}>
-              <Text style={styles.hudTiny}>HP 100%  |  AMMO 30/120</Text>
+            <View
+              style={[
+                styles.dummyGame,
+                {
+                  width: scaledWidth,
+                  height: scaledHeight,
+                  transform: [{ translateX: offsetX }, { translateY: offsetY }],
+                },
+              ]}>
+              <View style={styles.gameSky} />
+              <View style={styles.gameGround} />
+              <View style={styles.minimap}>
+                <Text style={styles.hudTiny}>MAP</Text>
+              </View>
+              <View style={styles.killFeed}>
+                <Text style={styles.hudTiny}>KILL FEED</Text>
+              </View>
+              <View style={styles.centerZone}>
+                <View style={styles.crosshair} />
+                <Text style={styles.centerLabel}>GAMEPLAY</Text>
+              </View>
+              <View style={styles.healthBar}>
+                <Text style={styles.hudTiny}>HP 100%  |  AMMO 30/120</Text>
+              </View>
             </View>
           </View>
 
-          {/* Safe Area Frame Overlay */}
+          {isShorts ? (
+            <Image
+              source={
+                bottomBanner
+                  ? { uri: `data:image/jpeg;base64,${bottomBanner}` }
+                  : DEFAULT_BOTTOM_BANNER
+              }
+              style={{ width: viewportWidth, height: bannerHeight }}
+              resizeMode="cover"
+            />
+          ) : null}
+
           <View pointerEvents="none" style={styles.frameBadge}>
             <Text style={styles.frameBadgeText}>
               {aspectRatio} • {zoom.toFixed(1)}x
             </Text>
           </View>
         </View>
-        <Text style={styles.previewHint}>
-          YouTube viewers will see exactly what is inside this blue frame.
-        </Text>
       </View>
 
-      {/* Zoom & Pan Controls */}
+      {isShorts ? (
+        <View style={styles.controlsCard}>
+          <Text style={styles.groupLabel}>Shorts Top & Bottom Banners</Text>
+          <View style={styles.controlRow}>
+            <Pressable
+              onPress={() => pickBanner('top')}
+              disabled={isStreaming}
+              style={[styles.ctrlBtn, isStreaming && styles.muted]}>
+              <Text style={styles.ctrlBtnText}>
+                {topBanner ? 'Top Banner ✓' : 'Change Top Banner'}
+              </Text>
+            </Pressable>
+            <Pressable
+              onPress={() => pickBanner('bottom')}
+              disabled={isStreaming}
+              style={[styles.ctrlBtn, isStreaming && styles.muted]}>
+              <Text style={styles.ctrlBtnText}>
+                {bottomBanner ? 'Bottom Banner ✓' : 'Change Bottom Banner'}
+              </Text>
+            </Pressable>
+          </View>
+          {(topBanner || bottomBanner) && !isStreaming ? (
+            <Pressable
+              onPress={() => {
+                setTopBanner(null);
+                setBottomBanner(null);
+              }}
+              style={styles.resetBannersBtn}>
+              <Text style={styles.resetText}>Restore Default Banners</Text>
+            </Pressable>
+          ) : null}
+        </View>
+      ) : null}
+
       <View style={styles.controlsCard}>
         <Text style={styles.groupLabel}>Zoom ({zoom.toFixed(1)}x)</Text>
         <View style={styles.controlRow}>
@@ -236,7 +318,7 @@ const styles = StyleSheet.create({
     borderRadius: 8,
   },
   resetText: { color: '#60A5FA', fontWeight: '700', fontSize: 12 },
-  aspectRow: { flexDirection: 'row', gap: 8, marginBottom: 16 },
+  aspectRow: { flexDirection: 'row', gap: 8, marginBottom: 14 },
   aspectBtn: {
     flex: 1,
     backgroundColor: '#111622',
@@ -256,8 +338,8 @@ const styles = StyleSheet.create({
     borderColor: '#1E293B',
     borderWidth: 1,
     borderRadius: 14,
-    padding: 16,
-    marginBottom: 16,
+    padding: 14,
+    marginBottom: 14,
   },
   viewport: {
     overflow: 'hidden',
@@ -265,6 +347,10 @@ const styles = StyleSheet.create({
     borderColor: '#3B82F6',
     borderRadius: 10,
     backgroundColor: '#020617',
+    position: 'relative',
+  },
+  gameWindow: {
+    overflow: 'hidden',
     position: 'relative',
   },
   dummyGame: {
@@ -293,10 +379,10 @@ const styles = StyleSheet.create({
   },
   minimap: {
     position: 'absolute',
-    top: 10,
-    left: 10,
-    width: 44,
-    height: 44,
+    top: 8,
+    left: 8,
+    width: 38,
+    height: 38,
     borderRadius: 6,
     backgroundColor: 'rgba(15, 23, 42, 0.85)',
     borderColor: '#38BDF8',
@@ -306,10 +392,10 @@ const styles = StyleSheet.create({
   },
   killFeed: {
     position: 'absolute',
-    top: 10,
-    right: 10,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
+    top: 8,
+    right: 8,
+    paddingHorizontal: 6,
+    paddingVertical: 3,
     borderRadius: 4,
     backgroundColor: 'rgba(15, 23, 42, 0.85)',
     borderColor: '#F59E0B',
@@ -317,9 +403,9 @@ const styles = StyleSheet.create({
   },
   centerZone: { alignItems: 'center', justifyContent: 'center' },
   crosshair: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
     borderWidth: 2,
     borderColor: '#EF4444',
     marginBottom: 4,
@@ -327,7 +413,7 @@ const styles = StyleSheet.create({
   centerLabel: {
     color: '#F8FAFC',
     fontWeight: '800',
-    fontSize: 10,
+    fontSize: 9,
     backgroundColor: 'rgba(0,0,0,0.55)',
     paddingHorizontal: 6,
     paddingVertical: 2,
@@ -335,15 +421,15 @@ const styles = StyleSheet.create({
   },
   healthBar: {
     position: 'absolute',
-    bottom: 10,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
+    bottom: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
     borderRadius: 6,
     backgroundColor: 'rgba(15, 23, 42, 0.85)',
     borderColor: '#22C55E',
     borderWidth: 1,
   },
-  hudTiny: { color: '#E2E8F0', fontSize: 9, fontWeight: '700' },
+  hudTiny: { color: '#E2E8F0', fontSize: 8, fontWeight: '700' },
   frameBadge: {
     position: 'absolute',
     bottom: 6,
@@ -354,12 +440,6 @@ const styles = StyleSheet.create({
     borderRadius: 5,
   },
   frameBadgeText: { color: '#FFFFFF', fontSize: 10, fontWeight: '800' },
-  previewHint: {
-    color: '#94A3B8',
-    fontSize: 11,
-    marginTop: 10,
-    textAlign: 'center',
-  },
   controlsCard: {
     backgroundColor: '#111622',
     borderColor: '#1E293B',
@@ -375,17 +455,18 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
     marginBottom: 8,
   },
-  controlRow: { flexDirection: 'row', gap: 10, marginBottom: 14 },
+  controlRow: { flexDirection: 'row', gap: 10, marginBottom: 10 },
   ctrlBtn: {
     flex: 1,
     backgroundColor: '#0B0F19',
     borderColor: '#334155',
     borderWidth: 1,
     borderRadius: 10,
-    paddingVertical: 12,
+    paddingVertical: 11,
     alignItems: 'center',
   },
-  ctrlBtnText: { color: '#F8FAFC', fontWeight: '700', fontSize: 13 },
+  ctrlBtnText: { color: '#F8FAFC', fontWeight: '700', fontSize: 12 },
+  resetBannersBtn: { alignItems: 'center', paddingVertical: 4 },
   panGrid: { flexDirection: 'row', gap: 8 },
   panBtn: {
     flex: 1,
