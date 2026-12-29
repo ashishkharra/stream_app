@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   Image,
+  PanResponder,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -48,20 +49,63 @@ export function FramingPreviewScreen({ onDone }: FramingPreviewScreenProps) {
   const bannerHeight = isShorts ? Math.round(viewportHeight * 0.22) : 0;
   const gameAreaHeight = viewportHeight - bannerHeight * 2;
 
-  const baseSourceWidth = isShorts ? gameAreaHeight * (16 / 9) : viewportWidth;
-  const baseSourceHeight = gameAreaHeight;
+  // Match native RtmpEncoderEngine.kt crop math: 46% / zoom in 9:16 Shorts
+  const visiblePct = isShorts
+    ? Math.min(100, Math.max(18, Math.round(46 / zoom)))
+    : Math.min(100, Math.max(20, Math.round(100 / zoom)));
 
-  const scaledWidth = baseSourceWidth * zoom;
-  const scaledHeight = baseSourceHeight * zoom;
+  const scaledWidth = isShorts
+    ? viewportWidth * (100 / visiblePct)
+    : viewportWidth * Math.max(1, zoom);
+  const scaledHeight = scaledWidth * (9 / 16);
 
   const maxOffsetX = Math.max(0, scaledWidth - viewportWidth);
   const maxOffsetY = Math.max(0, scaledHeight - gameAreaHeight);
 
   const offsetX = -(maxOffsetX * (panX / 100));
-  const offsetY = -(maxOffsetY * (panY / 100));
+  const offsetY =
+    scaledHeight <= gameAreaHeight
+      ? (gameAreaHeight - scaledHeight) / 2
+      : -(maxOffsetY * (panY / 100));
+
+  const dragStartRef = useRef({ x: panX, y: panY });
+  const panResponder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: () => true,
+      onPanResponderGrant: () => {
+        dragStartRef.current = { x: panX, y: panY };
+      },
+      onPanResponderMove: (_evt, gesture) => {
+        const nextX = Math.min(
+          100,
+          Math.max(0, Math.round(dragStartRef.current.x - gesture.dx * 0.4)),
+        );
+        const nextY = Math.min(
+          100,
+          Math.max(0, Math.round(dragStartRef.current.y - gesture.dy * 0.4)),
+        );
+        setPanX(nextX);
+        setPanY(nextY);
+      },
+      onPanResponderRelease: (_evt, gesture) => {
+        const nextX = Math.min(
+          100,
+          Math.max(0, Math.round(dragStartRef.current.x - gesture.dx * 0.4)),
+        );
+        const nextY = Math.min(
+          100,
+          Math.max(0, Math.round(dragStartRef.current.y - gesture.dy * 0.4)),
+        );
+        if (isStreaming) {
+          StreamBridge.updateCropZoom(zoom, nextX, nextY).catch(() => {});
+        }
+      },
+    }),
+  ).current;
 
   const adjustZoom = (delta: number) => {
-    const next = Math.min(3.0, Math.max(0.7, Number((zoom + delta).toFixed(1))));
+    const next = Math.min(2.5, Math.max(0.5, Number((zoom + delta).toFixed(1))));
     setZoom(next);
     if (isStreaming) {
       StreamBridge.updateCropZoom(next, panX, panY).catch(() => {});
@@ -125,9 +169,7 @@ export function FramingPreviewScreen({ onDone }: FramingPreviewScreenProps) {
         <View>
           <Text style={styles.title}>Screen Framing Preview</Text>
           <Text style={styles.subtitle}>
-            {isShorts
-              ? 'Top & Bottom Banners + Middle Game Stream'
-              : 'Full-Screen 16:9 Landscape Gameplay'}
+            Drag with finger or use Zoom to set visible area
           </Text>
         </View>
         <Pressable onPress={handleReset} style={styles.resetBtn}>
@@ -178,8 +220,8 @@ export function FramingPreviewScreen({ onDone }: FramingPreviewScreenProps) {
             />
           ) : null}
 
-          {/* Gameplay Window */}
           <View
+            {...panResponder.panHandlers}
             style={[
               styles.gameWindow,
               { width: viewportWidth, height: gameAreaHeight },
@@ -225,10 +267,13 @@ export function FramingPreviewScreen({ onDone }: FramingPreviewScreenProps) {
 
           <View pointerEvents="none" style={styles.frameBadge}>
             <Text style={styles.frameBadgeText}>
-              {aspectRatio} • {zoom.toFixed(1)}x
+              {aspectRatio} • {visiblePct}% width ({zoom.toFixed(1)}x)
             </Text>
           </View>
         </View>
+        <Text style={styles.previewHint}>
+          Showing ~{visiblePct}% of your screen width. Drag inside box to move.
+        </Text>
       </View>
 
       {isShorts ? (
@@ -266,28 +311,30 @@ export function FramingPreviewScreen({ onDone }: FramingPreviewScreenProps) {
       ) : null}
 
       <View style={styles.controlsCard}>
-        <Text style={styles.groupLabel}>Zoom ({zoom.toFixed(1)}x)</Text>
+        <Text style={styles.groupLabel}>
+          Zoom ({zoom.toFixed(1)}x • {visiblePct}% visible)
+        </Text>
         <View style={styles.controlRow}>
-          <Pressable onPress={() => adjustZoom(-0.2)} style={styles.ctrlBtn}>
-            <Text style={styles.ctrlBtnText}>− Zoom Out</Text>
+          <Pressable onPress={() => adjustZoom(-0.1)} style={styles.ctrlBtn}>
+            <Text style={styles.ctrlBtnText}>− Wider View</Text>
           </Pressable>
-          <Pressable onPress={() => adjustZoom(0.2)} style={styles.ctrlBtn}>
+          <Pressable onPress={() => adjustZoom(0.1)} style={styles.ctrlBtn}>
             <Text style={styles.ctrlBtnText}>+ Zoom In</Text>
           </Pressable>
         </View>
 
-        <Text style={styles.groupLabel}>Move Frame (Pan)</Text>
+        <Text style={styles.groupLabel}>Fine Move (Pan)</Text>
         <View style={styles.panGrid}>
-          <Pressable onPress={() => adjustPan(-15, 0)} style={styles.panBtn}>
+          <Pressable onPress={() => adjustPan(-10, 0)} style={styles.panBtn}>
             <Text style={styles.ctrlBtnText}>◀ Left</Text>
           </Pressable>
-          <Pressable onPress={() => adjustPan(0, -15)} style={styles.panBtn}>
+          <Pressable onPress={() => adjustPan(0, -10)} style={styles.panBtn}>
             <Text style={styles.ctrlBtnText}>▲ Up</Text>
           </Pressable>
-          <Pressable onPress={() => adjustPan(0, 15)} style={styles.panBtn}>
+          <Pressable onPress={() => adjustPan(0, 10)} style={styles.panBtn}>
             <Text style={styles.ctrlBtnText}>▼ Down</Text>
           </Pressable>
-          <Pressable onPress={() => adjustPan(15, 0)} style={styles.panBtn}>
+          <Pressable onPress={() => adjustPan(10, 0)} style={styles.panBtn}>
             <Text style={styles.ctrlBtnText}>Right ▶</Text>
           </Pressable>
         </View>
@@ -352,6 +399,7 @@ const styles = StyleSheet.create({
   gameWindow: {
     overflow: 'hidden',
     position: 'relative',
+    backgroundColor: '#000000',
   },
   dummyGame: {
     position: 'absolute',
@@ -440,6 +488,12 @@ const styles = StyleSheet.create({
     borderRadius: 5,
   },
   frameBadgeText: { color: '#FFFFFF', fontSize: 10, fontWeight: '800' },
+  previewHint: {
+    color: '#94A3B8',
+    fontSize: 11,
+    marginTop: 8,
+    textAlign: 'center',
+  },
   controlsCard: {
     backgroundColor: '#111622',
     borderColor: '#1E293B',

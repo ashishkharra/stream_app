@@ -178,7 +178,7 @@ class RtmpEncoderEngine(
   fun applyCropZoom(zoom: Float, panX: Float, panY: Float) {
     val stream = genericStream ?: return
     val gl = stream.getGlInterface()
-    val safeZoom = zoom.coerceIn(0.7f, 3.0f)
+    val safeZoom = zoom.coerceIn(0.5f, 2.5f)
     val isShorts = currentConfig?.aspectRatio == "9:16"
 
     if (!isShorts && safeZoom <= 1.01f) {
