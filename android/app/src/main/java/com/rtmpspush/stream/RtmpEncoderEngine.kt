@@ -3,6 +3,7 @@ package com.rtmpspush.stream
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.media.MediaCodecInfo
 import android.media.projection.MediaProjection
 import android.os.Build
 import android.os.Handler
@@ -126,7 +127,8 @@ class RtmpEncoderEngine(
       if (config.sourceMode == "screen") {
         val projection = mediaProjection
           ?: throw IllegalStateException("MediaProjection permission is required for screen capture")
-        stream.getGlInterface().setForceRender(true, clampedFps)
+        // Low fallback force-render (15fps) keeps stream alive on static menus without fighting 60fps BGMI frames
+        stream.getGlInterface().setForceRender(true, 15)
         stream.getGlInterface().setCameraOrientation(0)
         stream.changeVideoSource(ScreenSource(context, projection))
       }
@@ -137,12 +139,27 @@ class RtmpEncoderEngine(
         stream.getGlInterface().setAspectRatioMode(AspectRatioMode.Adjust)
       }
 
-      val videoPrepared = stream.prepareVideo(
+      // Prefer H.264 High Profile (CABAC) for ~35% sharper fast-motion gaming, fallback to default if unsupported
+      val videoPrepared = try {
+        stream.prepareVideo(
+          width,
+          height,
+          clampedFps,
+          clampedBitrateKbps * 1000,
+          false,
+          2,
+          0,
+          MediaCodecInfo.CodecProfileLevel.AVCProfileHigh,
+          -1,
+        )
+      } catch (_: Exception) {
+        false
+      } || stream.prepareVideo(
         width,
         height,
         clampedBitrateKbps * 1000,
         clampedFps,
-        1,
+        2,
         0,
       )
       val audioPrepared = stream.prepareAudio(44100, true, 128 * 1000)

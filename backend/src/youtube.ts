@@ -2,7 +2,7 @@ import { Readable } from 'node:stream';
 import { google } from 'googleapis';
 import { config } from './config';
 
-export type ResolutionCap = '720p30' | '1080p30' | '1080p60';
+export type ResolutionCap = '720p30' | '720p60' | '1080p30' | '1080p60';
 export type PrivacyStatus = 'private' | 'unlisted' | 'public';
 
 const RESOLUTION_TO_YOUTUBE: Record<
@@ -10,12 +10,18 @@ const RESOLUTION_TO_YOUTUBE: Record<
   { resolution: '720p' | '1080p'; frameRate: '30fps' | '60fps' }
 > = {
   '720p30': { resolution: '720p', frameRate: '30fps' },
+  '720p60': { resolution: '720p', frameRate: '60fps' },
   '1080p30': { resolution: '1080p', frameRate: '30fps' },
   '1080p60': { resolution: '1080p', frameRate: '60fps' },
 };
 
 export function clampResolutionCap(input?: string): ResolutionCap {
-  if (input === '720p30' || input === '1080p30' || input === '1080p60') {
+  if (
+    input === '720p30' ||
+    input === '720p60' ||
+    input === '1080p30' ||
+    input === '1080p60'
+  ) {
     return input;
   }
   return '1080p60';

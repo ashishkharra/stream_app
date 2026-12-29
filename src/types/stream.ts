@@ -2,7 +2,7 @@ export type SlotId = string;
 
 export type SourceMode = 'camera' | 'screen';
 
-export type ResolutionPreset = '720p30' | '1080p30' | '1080p60';
+export type ResolutionPreset = '720p30' | '720p60' | '1080p30' | '1080p60';
 
 export type AspectRatio = '16:9' | '9:16';
 

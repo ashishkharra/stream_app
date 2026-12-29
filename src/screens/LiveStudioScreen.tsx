@@ -35,7 +35,12 @@ interface LiveStudioScreenProps {
 }
 
 const PRIVACY_OPTIONS: PrivacyStatus[] = ['unlisted', 'public', 'private'];
-const RESOLUTION_OPTIONS: ResolutionPreset[] = ['720p30', '1080p30', '1080p60'];
+const RESOLUTION_OPTIONS: ResolutionPreset[] = [
+  '720p30',
+  '720p60',
+  '1080p30',
+  '1080p60',
+];
 const ASPECT_OPTIONS: { value: AspectRatio; label: string }[] = [
   { value: '16:9', label: '16:9 Landscape' },
   { value: '9:16', label: '9:16 Shorts' },

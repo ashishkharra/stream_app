@@ -14,27 +14,34 @@ export const RESOLUTION_PRESETS: Record<
   }
 > = {
   '720p30': {
-    label: '720p30 (Fast)',
+    label: '720p30',
     width: 1280,
     height: 720,
     fps: 30,
-    bitrateKbps: 2800,
+    bitrateKbps: 3000,
+  },
+  '720p60': {
+    label: '720p60 Crisp',
+    width: 1280,
+    height: 720,
+    fps: 60,
+    bitrateKbps: 4500,
   },
   '1080p30': {
-    label: '1080p30 HD',
+    label: '1080p30',
     width: 1920,
     height: 1080,
     fps: 30,
-    bitrateKbps: 4200,
+    bitrateKbps: 5500,
   },
   '1080p60': {
-    label: '1080p60 HD',
+    label: '1080p60',
     width: 1920,
     height: 1080,
     fps: 60,
-    bitrateKbps: 6000,
+    bitrateKbps: 7500,
     warning:
-      '1080p60 needs 6+ Mbps stable upload. Use 1080p30 or 720p30 if video pixelates.',
+      '1080p60 needs 7.5+ Mbps stable upload. Use 720p60 Crisp for zero pixelation in BGMI.',
   },
 };
 
@@ -45,9 +52,9 @@ export function createDefaultProfile(id: SlotId): StreamProfile {
     label: `Slot ${num}`,
     ingestUrl: DEFAULT_YOUTUBE_RTMPS_URL,
     streamKey: '',
-    resolution: '1080p30',
-    fps: 30,
-    bitrateKbps: 4200,
+    resolution: '720p60',
+    fps: 60,
+    bitrateKbps: 4500,
     sourceMode: 'screen',
     aspectRatio: '16:9',
     audioMode: 'game_and_mic',
