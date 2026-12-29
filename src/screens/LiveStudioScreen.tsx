@@ -40,6 +40,8 @@ const RESOLUTION_OPTIONS: ResolutionPreset[] = [
   '720p60',
   '1080p30',
   '1080p60',
+  '1080p60_10m',
+  '1080p60_12m',
 ];
 const ASPECT_OPTIONS: { value: AspectRatio; label: string }[] = [
   { value: '16:9', label: '16:9 Landscape' },
@@ -406,7 +408,7 @@ export function LiveStudioScreen({
           </Text>
         </Pressable>
 
-        <View style={styles.equalRow}>
+        <View style={styles.pillWrapRow}>
           {RESOLUTION_OPTIONS.map(res => {
             const active = profile.resolution === res;
             return (
@@ -414,7 +416,7 @@ export function LiveStudioScreen({
                 key={res}
                 disabled={isStreaming}
                 onPress={() => handlePresetChange(res)}
-                style={[styles.equalBtn, active && styles.pillActive]}>
+                style={[styles.wrapBtn, active && styles.pillActive]}>
                 <Text style={[styles.pillText, active && styles.pillTextActive]}>
                   {RESOLUTION_PRESETS[res].label}
                 </Text>
@@ -571,6 +573,21 @@ const styles = StyleSheet.create({
   equalRow: { flexDirection: 'row', gap: 8, marginBottom: 10 },
   equalBtn: {
     flex: 1,
+    backgroundColor: '#0B0F19',
+    borderColor: '#1E293B',
+    borderWidth: 1,
+    borderRadius: 9,
+    paddingVertical: 10,
+    alignItems: 'center',
+  },
+  pillWrapRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginBottom: 10,
+  },
+  wrapBtn: {
+    width: '31%',
     backgroundColor: '#0B0F19',
     borderColor: '#1E293B',
     borderWidth: 1,

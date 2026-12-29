@@ -9,8 +9,11 @@ import android.media.MediaCodecInfo
 import android.media.projection.MediaProjection
 import android.os.Build
 import android.os.Handler
+import android.os.HandlerThread
 import android.os.Looper
+import android.os.Process
 import android.util.Base64
+import android.util.Log
 import com.pedro.common.ConnectChecker
 import com.pedro.encoder.input.gl.render.filters.CropFilterRender
 import com.pedro.encoder.input.gl.render.filters.NoFilterRender
@@ -20,6 +23,7 @@ import com.pedro.encoder.input.sources.audio.MicrophoneSource
 import com.pedro.encoder.input.sources.audio.MixAudioSource
 import com.pedro.encoder.input.sources.video.NoVideoSource
 import com.pedro.encoder.input.sources.video.ScreenSource
+import com.pedro.encoder.utils.CodecUtil
 import com.pedro.encoder.utils.gl.AspectRatioMode
 import com.pedro.extrasources.CameraXSource
 import com.pedro.library.generic.GenericStream
@@ -59,6 +63,10 @@ class RtmpEncoderEngine(
   private var telemetryRunnable: Runnable? = null
   private var reconnectRunnable: Runnable? = null
   private var cropFilter: CropFilterRender? = null
+  private var audioHandlerThread: HandlerThread? = null
+  private var targetBitrateBps: Int = 6_000_000
+  private var dynamicBitrateBps: Int = 6_000_000
+  private var consecutiveCongestionSecs: Int = 0
 
   fun validateRtmpsTarget(ingestUrl: String, streamKey: String): String {
     val cleanUrl = ingestUrl.trim().trimEnd('/')
@@ -115,16 +123,31 @@ class RtmpEncoderEngine(
       genericStream = stream
 
       val (baseW, baseH) = when (config.resolution) {
-        "1080p30", "1080p60" -> 1920 to 1080
+        "1080p30", "1080p60", "1080p60_10m", "1080p60_12m" -> 1920 to 1080
         else -> 1280 to 720
       }
-      val (width, height) = if (config.aspectRatio == "9:16") {
-        baseH to baseW
-      } else {
-        baseW to baseH
-      }
-      val clampedFps = config.fps.coerceIn(15, 60)
-      val clampedBitrateKbps = config.bitrateKbps.coerceIn(1000, 12000)
+      val isShorts = config.aspectRatio == "9:16"
+      val (reqW, reqH) = if (isShorts) baseH to baseW else baseW to baseH
+      val reqFps = config.fps.coerceIn(15, 60)
+      val reqBitrateBps = config.bitrateKbps.coerceIn(1000, 12000) * 1000
+
+      // Force hardware MediaCodec path before preparing video/audio
+      stream.forceCodecType(CodecUtil.CodecType.HARDWARE, CodecUtil.CodecType.HARDWARE)
+
+      val candidate = HardwareEncoderHelper.selectValidatedCandidate(
+        requestedWidth = reqW,
+        requestedHeight = reqH,
+        requestedFps = reqFps,
+        requestedBitrateBps = reqBitrateBps,
+        isShorts = isShorts,
+      )
+      val width = candidate?.width ?: reqW
+      val height = candidate?.height ?: reqH
+      val clampedFps = candidate?.fps ?: reqFps
+      val finalBitrateBps = candidate?.targetBitrateBps ?: reqBitrateBps
+      targetBitrateBps = finalBitrateBps
+      dynamicBitrateBps = finalBitrateBps
+      consecutiveCongestionSecs = 0
 
       if (config.sourceMode == "screen") {
         val projection = mediaProjection
@@ -134,16 +157,39 @@ class RtmpEncoderEngine(
         stream.changeVideoSource(ScreenSource(context, projection))
       }
 
-      // Standard MediaCodec prepareVideo lets MediaTek Dimensity 8200 use its native stable H.264 profile without green-block artifacts
-      val videoPrepared = stream.prepareVideo(
-        width,
-        height,
-        clampedBitrateKbps * 1000,
-        clampedFps,
-        2,
-        0,
-      )
-      val audioPrepared = stream.prepareAudio(44100, true, 128 * 1000)
+      // Prepare video with iFrameInterval = 1s and validated High Profile (safe fallback to default)
+      val videoPrepared = try {
+        if (candidate != null && candidate.profile > 0) {
+          stream.prepareVideo(
+            width,
+            height,
+            finalBitrateBps,
+            clampedFps,
+            1,
+            0,
+            candidate.profile,
+            candidate.level,
+          )
+        } else {
+          stream.prepareVideo(width, height, finalBitrateBps, clampedFps, 1, 0)
+        }
+      } catch (e: Exception) {
+        Log.w("PulseCastEncoder", "High profile prepareVideo failed, falling back to default: ${e.message}")
+        stream.prepareVideo(width, height, finalBitrateBps, clampedFps, 1, 0)
+      }
+
+      // Prepare AAC-LC 44.1kHz 128kbps stereo on dedicated high-priority audio thread
+      audioHandlerThread?.quitSafely()
+      val audioThread = HandlerThread("PulseCastAudio", Process.THREAD_PRIORITY_AUDIO).apply { start() }
+      audioHandlerThread = audioThread
+      var audioPrepared = false
+      val latch = java.util.concurrent.CountDownLatch(1)
+      Handler(audioThread.looper).post {
+        Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO)
+        audioPrepared = stream.prepareAudio(44100, true, 128 * 1000)
+        latch.countDown()
+      }
+      latch.await()
 
       if (!videoPrepared || !audioPrepared) {
         StreamStateBus.updateState("error", 0, "Failed to initialize hardware H.264/AAC encoder")
@@ -292,6 +338,8 @@ class RtmpEncoderEngine(
       // Ignore release exceptions on teardown
     }
     genericStream = null
+    audioHandlerThread?.quitSafely()
+    audioHandlerThread = null
     currentTargetUrl = null
     currentBitrateKbps = 0
 
@@ -306,6 +354,29 @@ class RtmpEncoderEngine(
       override fun run() {
         val stream = genericStream ?: return
         if (stream.isStreaming) {
+          val hasCongestion = try {
+            stream.getStreamClient().hasCongestion()
+          } catch (_: Exception) {
+            false
+          }
+          if (hasCongestion) {
+            consecutiveCongestionSecs += 1
+            if (consecutiveCongestionSecs > 2) {
+              val minFloor = (targetBitrateBps * 60) / 100
+              val nextBitrate = maxOf(minFloor, (dynamicBitrateBps * 85) / 100)
+              if (nextBitrate < dynamicBitrateBps) {
+                dynamicBitrateBps = nextBitrate
+                stream.setVideoBitrateOnFly(nextBitrate)
+              }
+            }
+          } else {
+            consecutiveCongestionSecs = 0
+            if (dynamicBitrateBps < targetBitrateBps) {
+              val nextBitrate = minOf(targetBitrateBps, (dynamicBitrateBps * 110) / 100)
+              dynamicBitrateBps = nextBitrate
+              stream.setVideoBitrateOnFly(nextBitrate)
+            }
+          }
           StreamStateBus.updateTelemetry(
             bitrate = currentBitrateKbps,
             dropped = droppedFramesCount.get(),
