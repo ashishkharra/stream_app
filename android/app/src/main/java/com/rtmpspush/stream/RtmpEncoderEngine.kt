@@ -144,9 +144,8 @@ class RtmpEncoderEngine(
         stream.prepareVideo(
           width,
           height,
-          clampedFps,
           clampedBitrateKbps * 1000,
-          false,
+          clampedFps,
           2,
           0,
           MediaCodecInfo.CodecProfileLevel.AVCProfileHigh,
