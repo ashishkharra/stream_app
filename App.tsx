@@ -49,14 +49,22 @@ export default function App() {
           const { activeBroadcastId, activeSlotId, accessToken, appConfig } =
             useStreamStore.getState();
           if (activeBroadcastId && accessToken && appConfig.backendUrl) {
-            setTimeout(() => {
-              transitionYouTubeStreamLive(
-                appConfig.backendUrl,
-                accessToken,
-                activeBroadcastId,
-                activeSlotId,
-              ).catch(() => {});
-            }, 5000);
+            [4000, 9000, 15000].forEach(delay => {
+              setTimeout(() => {
+                const cur = useStreamStore.getState();
+                if (
+                  cur.sessionState === 'live' &&
+                  cur.activeBroadcastId === activeBroadcastId
+                ) {
+                  transitionYouTubeStreamLive(
+                    appConfig.backendUrl,
+                    accessToken,
+                    activeBroadcastId,
+                    activeSlotId,
+                  ).catch(() => {});
+                }
+              }, delay);
+            });
           }
         }
       },

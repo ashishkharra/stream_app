@@ -106,6 +106,7 @@ export async function createAndBindLiveBroadcast(params: {
       contentDetails: {
         enableAutoStart: true,
         enableAutoStop: true,
+        monitorStream: { enableMonitorStream: false },
       },
     },
   });
@@ -224,10 +225,24 @@ export async function transitionBroadcastToLive(params: {
     }
   }
 
-  const tRes = await yt.liveBroadcasts.transition({
-    broadcastStatus: 'live',
-    id: params.broadcastId,
-    part: ['id', 'status'],
-  });
-  return { status: tRes.data.status?.lifeCycleStatus || 'live' };
+  try {
+    const tRes = await yt.liveBroadcasts.transition({
+      broadcastStatus: 'live',
+      id: params.broadcastId,
+      part: ['id', 'status'],
+    });
+    return { status: tRes.data.status?.lifeCycleStatus || 'live' };
+  } catch {
+    await yt.liveBroadcasts.transition({
+      broadcastStatus: 'testing',
+      id: params.broadcastId,
+      part: ['id', 'status'],
+    });
+    const tRes = await yt.liveBroadcasts.transition({
+      broadcastStatus: 'live',
+      id: params.broadcastId,
+      part: ['id', 'status'],
+    });
+    return { status: tRes.data.status?.lifeCycleStatus || 'live' };
+  }
 }
