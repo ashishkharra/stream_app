@@ -131,8 +131,8 @@ class RtmpEncoderEngine(
       val reqFps = config.fps.coerceIn(15, 60)
       val reqBitrateBps = config.bitrateKbps.coerceIn(1000, 12000) * 1000
 
-      // Force hardware MediaCodec path before preparing video/audio
-      stream.forceCodecType(CodecUtil.CodecType.HARDWARE, CodecUtil.CodecType.HARDWARE)
+      // Force hardware MediaCodec for video, compatible codec for AAC audio (AAC is software c2.android.aac.encoder on Android)
+      stream.forceCodecType(CodecUtil.CodecType.HARDWARE, CodecUtil.CodecType.FIRST_COMPATIBLE_FOUND)
 
       val candidate = HardwareEncoderHelper.selectValidatedCandidate(
         requestedWidth = reqW,
