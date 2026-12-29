@@ -180,7 +180,12 @@ export function LiveStudioScreen({
       }
       try {
         setSessionState('connecting', { errorMessage: null });
-        await StreamBridge.startStream(profile);
+        const preset = RESOLUTION_PRESETS[profile.resolution];
+        await StreamBridge.startStream({
+          ...profile,
+          fps: preset.fps,
+          bitrateKbps: preset.bitrateKbps,
+        });
       } catch (err) {
         setSessionState('error', {
           errorMessage:
@@ -214,8 +219,11 @@ export function LiveStudioScreen({
 
       setActiveBroadcast(created.broadcastId, created.watchUrl);
 
+      const preset = RESOLUTION_PRESETS[profile.resolution];
       await StreamBridge.startStream({
         ...profile,
+        fps: preset.fps,
+        bitrateKbps: preset.bitrateKbps,
         ingestUrl: created.ingestUrl,
         streamKey: created.streamKey,
       });

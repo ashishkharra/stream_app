@@ -124,12 +124,13 @@ class RtmpEncoderEngine(
         baseW to baseH
       }
       val clampedFps = config.fps.coerceIn(15, 60)
-      val clampedBitrateKbps = config.bitrateKbps.coerceIn(1000, 6000)
+      val clampedBitrateKbps = config.bitrateKbps.coerceIn(1000, 12000)
 
       if (config.sourceMode == "screen") {
         val projection = mediaProjection
           ?: throw IllegalStateException("MediaProjection permission is required for screen capture")
-        stream.getGlInterface().setForceRender(true, clampedFps)
+        // 10fps fallback keeps static menus alive without fighting 120fps BGMI frames
+        stream.getGlInterface().setForceRender(true, 10)
         stream.getGlInterface().setCameraOrientation(0)
         stream.changeVideoSource(ScreenSource(context, projection))
       }
