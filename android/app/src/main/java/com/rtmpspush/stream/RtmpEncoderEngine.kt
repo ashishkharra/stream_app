@@ -21,6 +21,7 @@ import com.pedro.encoder.input.sources.video.ScreenSource
 import com.pedro.encoder.utils.gl.AspectRatioMode
 import com.pedro.extrasources.CameraXSource
 import com.pedro.library.generic.GenericStream
+import com.pedro.library.util.BitrateAdapter
 import com.rtmpspush.R
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
@@ -57,6 +58,7 @@ class RtmpEncoderEngine(
   private var telemetryRunnable: Runnable? = null
   private var reconnectRunnable: Runnable? = null
   private var cropFilter: CropFilterRender? = null
+  private var bitrateAdapter: BitrateAdapter? = null
 
   fun validateRtmpsTarget(ingestUrl: String, streamKey: String): String {
     val cleanUrl = ingestUrl.trim().trimEnd('/')
@@ -172,6 +174,11 @@ class RtmpEncoderEngine(
       applyCropZoom(config.zoom, config.panX, config.panY)
       if (config.aspectRatio == "9:16") {
         applyShortsBanners(stream)
+      }
+      bitrateAdapter = BitrateAdapter { newBitrate ->
+        genericStream?.setVideoBitrateOnFly(newBitrate)
+      }.apply {
+        setMaxBitrate(clampedBitrateKbps * 1000)
       }
       stream.startStream(fullUrl)
       startTelemetryLoop(clampedFps)
@@ -306,6 +313,7 @@ class RtmpEncoderEngine(
       // Ignore release exceptions on teardown
     }
     genericStream = null
+    bitrateAdapter = null
     currentTargetUrl = null
     currentBitrateKbps = 0
 
@@ -387,6 +395,8 @@ class RtmpEncoderEngine(
 
   override fun onNewBitrate(bitrate: Long) {
     currentBitrateKbps = (bitrate / 1000L).toInt().coerceAtLeast(0)
+    val congestion = genericStream?.getStreamClient()?.hasCongestion() ?: false
+    bitrateAdapter?.adaptBitrate(bitrate, congestion)
   }
 
   override fun onDisconnect() {
