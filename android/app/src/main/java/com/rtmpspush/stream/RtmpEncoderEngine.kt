@@ -3,6 +3,8 @@ package com.rtmpspush.stream
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Rect
 import android.media.MediaCodecInfo
 import android.media.projection.MediaProjection
 import android.os.Build
@@ -113,7 +115,7 @@ class RtmpEncoderEngine(
       genericStream = stream
 
       val (baseW, baseH) = when (config.resolution) {
-        "1080p30", "1080p60" -> 1920 to 1080
+        "1080p30", "1080p60" -> if (config.aspectRatio == "9:16") 1280 to 720 else 1920 to 1080
         else -> 1280 to 720
       }
       val (width, height) = if (config.aspectRatio == "9:16") {
@@ -122,7 +124,7 @@ class RtmpEncoderEngine(
         baseW to baseH
       }
       val clampedFps = config.fps.coerceIn(15, 60)
-      val clampedBitrateKbps = config.bitrateKbps.coerceIn(1000, 12000)
+      val clampedBitrateKbps = config.bitrateKbps.coerceIn(1000, 6000)
 
       if (config.sourceMode == "screen") {
         val projection = mediaProjection
@@ -130,12 +132,6 @@ class RtmpEncoderEngine(
         stream.getGlInterface().setForceRender(true, clampedFps)
         stream.getGlInterface().setCameraOrientation(0)
         stream.changeVideoSource(ScreenSource(context, projection))
-      }
-
-      if (config.aspectRatio == "9:16") {
-        stream.getGlInterface().setAspectRatioMode(AspectRatioMode.Fill)
-      } else {
-        stream.getGlInterface().setAspectRatioMode(AspectRatioMode.Adjust)
       }
 
       // Standard MediaCodec prepareVideo lets MediaTek Dimensity 8200 use its native stable H.264 profile without green-block artifacts
@@ -243,23 +239,25 @@ class RtmpEncoderEngine(
     val topBmp = decodeBannerBitmap(StreamStateBus.customTopBannerBase64, R.drawable.shorts_top_banner)
     val bottomBmp = decodeBannerBitmap(StreamStateBus.customBottomBannerBase64, R.drawable.shorts_bottom_banner)
 
-    if (topBmp != null) {
-      val topFilter = ImageObjectFilterRender().apply {
-        setImage(topBmp)
-        setScale(100f, 22f)
-        setPosition(0f, 0f)
-      }
-      gl.addFilter(topFilter)
+    // Combine top & bottom banners into ONE single 720x1280 ARGB_8888 overlay with transparent middle
+    // This cuts GPU FBO render passes in half while BGMI is running!
+    val combined = Bitmap.createBitmap(720, 1280, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(combined)
+    topBmp?.let {
+      canvas.drawBitmap(it, null, Rect(0, 0, 720, 282), null)
+      it.recycle()
+    }
+    bottomBmp?.let {
+      canvas.drawBitmap(it, null, Rect(0, 998, 720, 1280), null)
+      it.recycle()
     }
 
-    if (bottomBmp != null) {
-      val bottomFilter = ImageObjectFilterRender().apply {
-        setImage(bottomBmp)
-        setScale(100f, 22f)
-        setPosition(0f, 78f)
-      }
-      gl.addFilter(bottomFilter)
+    val overlayFilter = ImageObjectFilterRender().apply {
+      setImage(combined)
+      setScale(100f, 100f)
+      setPosition(0f, 0f)
     }
+    gl.addFilter(overlayFilter)
   }
 
   fun switchCamera(): Boolean {

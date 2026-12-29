@@ -14,34 +14,34 @@ export const RESOLUTION_PRESETS: Record<
   }
 > = {
   '720p30': {
-    label: '720p30 Smooth',
+    label: '720p30',
     width: 1280,
     height: 720,
     fps: 30,
-    bitrateKbps: 3000,
+    bitrateKbps: 2500,
   },
   '720p60': {
     label: '720p60',
     width: 1280,
     height: 720,
     fps: 60,
-    bitrateKbps: 5000,
+    bitrateKbps: 3800,
   },
   '1080p30': {
     label: '1080p30',
     width: 1920,
     height: 1080,
     fps: 30,
-    bitrateKbps: 6000,
+    bitrateKbps: 4200,
   },
   '1080p60': {
-    label: '1080p60 HD',
+    label: '1080p60',
     width: 1920,
     height: 1080,
     fps: 60,
-    bitrateKbps: 8500,
+    bitrateKbps: 5200,
     warning:
-      '1080p60 at 8.5 Mbps for sharp BGMI gameplay (requires 9+ Mbps upload).',
+      '1080p60 at 5.2 Mbps. In 9:16 Shorts mode, streams at 720x1280 for smooth 60fps.',
   },
 };
 
@@ -54,7 +54,7 @@ export function createDefaultProfile(id: SlotId): StreamProfile {
     streamKey: '',
     resolution: '1080p60',
     fps: 60,
-    bitrateKbps: 8500,
+    bitrateKbps: 5200,
     sourceMode: 'screen',
     aspectRatio: '16:9',
     audioMode: 'game_and_mic',
