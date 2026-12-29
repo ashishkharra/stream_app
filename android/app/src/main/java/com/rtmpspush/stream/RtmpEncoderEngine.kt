@@ -141,21 +141,8 @@ class RtmpEncoderEngine(
         stream.getGlInterface().setAspectRatioMode(AspectRatioMode.Adjust)
       }
 
-      // Prefer H.264 High Profile (CABAC) for ~35% sharper fast-motion gaming, fallback to default if unsupported
-      val videoPrepared = try {
-        stream.prepareVideo(
-          width,
-          height,
-          clampedBitrateKbps * 1000,
-          clampedFps,
-          2,
-          0,
-          MediaCodecInfo.CodecProfileLevel.AVCProfileHigh,
-          -1,
-        )
-      } catch (_: Exception) {
-        false
-      } || stream.prepareVideo(
+      // Standard MediaCodec prepareVideo lets MediaTek Dimensity 8200 use its native stable H.264 profile without green-block artifacts
+      val videoPrepared = stream.prepareVideo(
         width,
         height,
         clampedBitrateKbps * 1000,
