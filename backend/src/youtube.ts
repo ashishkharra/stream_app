@@ -190,6 +190,44 @@ export async function completeLiveBroadcast(params: {
       part: ['id', 'status'],
     });
   } catch {
-    // Broadcast may already be auto-stopped or never transitioned to live
+    // Broadcast may already be auto-stopped or still in ready state
   }
+}
+
+export async function transitionBroadcastToLive(params: {
+  refreshToken: string;
+  broadcastId: string;
+}): Promise<{ status: string }> {
+  const oauth2 = createOAuthClient();
+  oauth2.setCredentials({ refresh_token: params.refreshToken });
+  const yt = google.youtube({ version: 'v3', auth: oauth2 });
+
+  const bRes = await yt.liveBroadcasts.list({
+    id: [params.broadcastId],
+    part: ['status', 'contentDetails'],
+  });
+  const broadcast = bRes.data.items?.[0];
+  const lifeCycle = broadcast?.status?.lifeCycleStatus || 'unknown';
+  if (lifeCycle === 'live' || lifeCycle === 'liveStarting') {
+    return { status: lifeCycle };
+  }
+
+  const streamId = broadcast?.contentDetails?.boundStreamId;
+  if (streamId) {
+    const sRes = await yt.liveStreams.list({
+      id: [streamId],
+      part: ['status'],
+    });
+    const streamStatus = sRes.data.items?.[0]?.status?.streamStatus;
+    if (streamStatus !== 'active') {
+      return { status: `waiting_ingest (${streamStatus || 'inactive'})` };
+    }
+  }
+
+  const tRes = await yt.liveBroadcasts.transition({
+    broadcastStatus: 'live',
+    id: params.broadcastId,
+    part: ['id', 'status'],
+  });
+  return { status: tRes.data.status?.lifeCycleStatus || 'live' };
 }

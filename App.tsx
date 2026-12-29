@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StreamBridge } from './src/native/StreamBridge';
+import { transitionYouTubeStreamLive } from './src/services/backendApi';
 import { FramingPreviewScreen } from './src/screens/FramingPreviewScreen';
 import { LiveStudioScreen } from './src/screens/LiveStudioScreen';
 import { SlotsScreen } from './src/screens/SlotsScreen';
@@ -44,6 +45,20 @@ export default function App() {
           reconnectAttempt: stateEvent.reconnectAttempt,
           errorMessage: stateEvent.errorMessage ?? null,
         });
+        if (stateEvent.state === 'live') {
+          const { activeBroadcastId, activeSlotId, accessToken, appConfig } =
+            useStreamStore.getState();
+          if (activeBroadcastId && accessToken && appConfig.backendUrl) {
+            setTimeout(() => {
+              transitionYouTubeStreamLive(
+                appConfig.backendUrl,
+                accessToken,
+                activeBroadcastId,
+                activeSlotId,
+              ).catch(() => {});
+            }, 5000);
+          }
+        }
       },
       telemetryEvent => {
         pushTelemetry({

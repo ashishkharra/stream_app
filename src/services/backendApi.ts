@@ -132,6 +132,27 @@ export async function createYouTubeStream(
   return json;
 }
 
+export async function transitionYouTubeStreamLive(
+  backendUrl: string,
+  accessToken: string,
+  broadcastId: string,
+  slotId: SlotId,
+): Promise<{ status?: string }> {
+  const base = normalizeBaseUrl(backendUrl);
+  const res = await fetch(
+    `${base}/streams/${encodeURIComponent(broadcastId)}/live`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${accessToken}`,
+      },
+      body: JSON.stringify({ slotId }),
+    },
+  );
+  return parseJsonSafe<{ status?: string }>(res).catch(() => ({}));
+}
+
 export async function completeYouTubeStream(
   backendUrl: string,
   accessToken: string,

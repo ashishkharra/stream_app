@@ -21,6 +21,7 @@ import {
   createAndBindLiveBroadcast,
   exchangeAuthCode,
   PrivacyStatus,
+  transitionBroadcastToLive,
 } from './youtube';
 
 const app = express();
@@ -318,6 +319,53 @@ app.post('/streams/create', requireAuth, async (req: AuthenticatedRequest, res: 
     });
   }
 });
+
+app.post(
+  '/streams/:broadcastId/live',
+  requireAuth,
+  async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const userId = req.authUser!.id;
+      const broadcastId = String(req.params.broadcastId || '');
+      const slotId =
+        typeof req.body?.slotId === 'string' && isValidSlot(req.body.slotId)
+          ? req.body.slotId
+          : 'slot1';
+
+      const { data: conn } = await supabaseAdmin
+        .from('youtube_connections')
+        .select('encrypted_refresh_token')
+        .eq('user_id', userId)
+        .eq('slot_label', slotId)
+        .maybeSingle();
+
+      if (!conn?.encrypted_refresh_token) {
+        res.status(404).json({ error: 'YouTube connection not found.' });
+        return;
+      }
+
+      const refreshToken = decryptSecret(
+        conn.encrypted_refresh_token,
+        config.tokenEncryptionKey,
+      );
+      const result = await transitionBroadcastToLive({ refreshToken, broadcastId });
+
+      if (result.status === 'live' || result.status === 'liveStarting') {
+        await supabaseAdmin
+          .from('stream_sessions')
+          .update({ stream_status: 'live' })
+          .eq('user_id', userId)
+          .eq('youtube_broadcast_id', broadcastId);
+      }
+
+      res.json({ ok: true, broadcastId, status: result.status });
+    } catch (err) {
+      res.status(500).json({
+        error: err instanceof Error ? err.message : 'Failed to transition broadcast to live.',
+      });
+    }
+  },
+);
 
 app.post(
   '/streams/:broadcastId/complete',
