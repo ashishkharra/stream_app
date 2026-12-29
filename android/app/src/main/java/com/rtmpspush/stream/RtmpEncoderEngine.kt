@@ -115,7 +115,7 @@ class RtmpEncoderEngine(
       genericStream = stream
 
       val (baseW, baseH) = when (config.resolution) {
-        "1080p30", "1080p60" -> if (config.aspectRatio == "9:16") 1280 to 720 else 1920 to 1080
+        "1080p30", "1080p60" -> 1920 to 1080
         else -> 1280 to 720
       }
       val (width, height) = if (config.aspectRatio == "9:16") {
@@ -129,8 +129,7 @@ class RtmpEncoderEngine(
       if (config.sourceMode == "screen") {
         val projection = mediaProjection
           ?: throw IllegalStateException("MediaProjection permission is required for screen capture")
-        // 10fps fallback keeps static menus alive without fighting 120fps BGMI frames
-        stream.getGlInterface().setForceRender(true, 10)
+        stream.getGlInterface().setForceRender(true, clampedFps)
         stream.getGlInterface().setCameraOrientation(0)
         stream.changeVideoSource(ScreenSource(context, projection))
       }
