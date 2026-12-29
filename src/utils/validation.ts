@@ -39,9 +39,9 @@ export const RESOLUTION_PRESETS: Record<
     width: 1920,
     height: 1080,
     fps: 60,
-    bitrateKbps: 8000,
+    bitrateKbps: 7000,
     warning:
-      '1080p60 at 8 Mbps (requires 8+ Mbps upload). Switch to 720p60 if Wi-Fi is slower.',
+      '1080p60 at 7 Mbps (1080x1920 in Shorts). Switch to 720p60 if Wi-Fi is slower.',
   },
 };
 
@@ -54,7 +54,7 @@ export function createDefaultProfile(id: SlotId): StreamProfile {
     streamKey: '',
     resolution: '1080p60',
     fps: 60,
-    bitrateKbps: 8000,
+    bitrateKbps: 7000,
     sourceMode: 'screen',
     aspectRatio: '16:9',
     audioMode: 'game_and_mic',
