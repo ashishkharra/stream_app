@@ -124,7 +124,7 @@ class RtmpEncoderEngine(
         baseW to baseH
       }
       val clampedFps = config.fps.coerceIn(15, 60)
-      val clampedBitrateKbps = config.bitrateKbps.coerceIn(1000, 9000)
+      val clampedBitrateKbps = config.bitrateKbps.coerceIn(1000, 12000)
 
       if (config.sourceMode == "screen") {
         val projection = mediaProjection
@@ -163,7 +163,8 @@ class RtmpEncoderEngine(
         applyShortsBanners(stream)
       }
       bitrateAdapter = BitrateAdapter { newBitrate ->
-        genericStream?.setVideoBitrateOnFly(newBitrate)
+        val minFloor = (clampedBitrateKbps * 1000) / 2
+        genericStream?.setVideoBitrateOnFly(maxOf(newBitrate, minFloor))
       }.apply {
         setMaxBitrate(clampedBitrateKbps * 1000)
       }
