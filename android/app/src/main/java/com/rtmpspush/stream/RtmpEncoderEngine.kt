@@ -178,7 +178,7 @@ class RtmpEncoderEngine(
   fun applyCropZoom(zoom: Float, panX: Float, panY: Float) {
     val stream = genericStream ?: return
     val gl = stream.getGlInterface()
-    val safeZoom = zoom.coerceIn(1.0f, 3.0f)
+    val safeZoom = zoom.coerceIn(0.7f, 3.0f)
     val isShorts = currentConfig?.aspectRatio == "9:16"
 
     if (!isShorts && safeZoom <= 1.01f) {
@@ -191,14 +191,14 @@ class RtmpEncoderEngine(
       return
     }
 
-    // In 9:16 Shorts mode, widthPct == heightPct keeps X and Y scale identical (ZERO stretching!)
+    // In 9:16 Shorts mode, 46% base gives a wide BGMI FOV with zero stretching (widthPct == heightPct)
     val widthPct = if (isShorts) {
-      (32f / safeZoom).coerceIn(12f, 100f)
+      (46f / safeZoom).coerceIn(18f, 100f)
     } else {
       (100f / safeZoom).coerceIn(20f, 100f)
     }
     val heightPct = if (isShorts) {
-      (32f / safeZoom).coerceIn(12f, 56f)
+      (46f / safeZoom).coerceIn(18f, 100f)
     } else {
       (100f / safeZoom).coerceIn(20f, 100f)
     }

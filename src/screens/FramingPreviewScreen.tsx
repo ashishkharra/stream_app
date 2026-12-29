@@ -61,7 +61,7 @@ export function FramingPreviewScreen({ onDone }: FramingPreviewScreenProps) {
   const offsetY = -(maxOffsetY * (panY / 100));
 
   const adjustZoom = (delta: number) => {
-    const next = Math.min(3.0, Math.max(1.0, Number((zoom + delta).toFixed(1))));
+    const next = Math.min(3.0, Math.max(0.7, Number((zoom + delta).toFixed(1))));
     setZoom(next);
     if (isStreaming) {
       StreamBridge.updateCropZoom(next, panX, panY).catch(() => {});
