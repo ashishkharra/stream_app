@@ -21,7 +21,6 @@ import com.pedro.encoder.input.sources.video.ScreenSource
 import com.pedro.encoder.utils.gl.AspectRatioMode
 import com.pedro.extrasources.CameraXSource
 import com.pedro.library.generic.GenericStream
-import com.pedro.library.util.BitrateAdapter
 import com.rtmpspush.R
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
@@ -58,7 +57,6 @@ class RtmpEncoderEngine(
   private var telemetryRunnable: Runnable? = null
   private var reconnectRunnable: Runnable? = null
   private var cropFilter: CropFilterRender? = null
-  private var bitrateAdapter: BitrateAdapter? = null
 
   fun validateRtmpsTarget(ingestUrl: String, streamKey: String): String {
     val cleanUrl = ingestUrl.trim().trimEnd('/')
@@ -129,8 +127,7 @@ class RtmpEncoderEngine(
       if (config.sourceMode == "screen") {
         val projection = mediaProjection
           ?: throw IllegalStateException("MediaProjection permission is required for screen capture")
-        // Low fallback force-render (15fps) keeps stream alive on static menus without fighting 60fps BGMI frames
-        stream.getGlInterface().setForceRender(true, 15)
+        stream.getGlInterface().setForceRender(true, clampedFps)
         stream.getGlInterface().setCameraOrientation(0)
         stream.changeVideoSource(ScreenSource(context, projection))
       }
@@ -158,15 +155,11 @@ class RtmpEncoderEngine(
         return
       }
 
-      applyCropZoom(config.zoom, config.panX, config.panY)
       if (config.aspectRatio == "9:16") {
+        applyCropZoom(config.zoom, config.panX, config.panY)
         applyShortsBanners(stream)
-      }
-      bitrateAdapter = BitrateAdapter { newBitrate ->
-        val minFloor = (clampedBitrateKbps * 1000) / 2
-        genericStream?.setVideoBitrateOnFly(maxOf(newBitrate, minFloor))
-      }.apply {
-        setMaxBitrate(clampedBitrateKbps * 1000)
+      } else if (config.zoom > 1.01f) {
+        applyCropZoom(config.zoom, config.panX, config.panY)
       }
       stream.startStream(fullUrl)
       startTelemetryLoop(clampedFps)
@@ -301,7 +294,6 @@ class RtmpEncoderEngine(
       // Ignore release exceptions on teardown
     }
     genericStream = null
-    bitrateAdapter = null
     currentTargetUrl = null
     currentBitrateKbps = 0
 
@@ -383,8 +375,6 @@ class RtmpEncoderEngine(
 
   override fun onNewBitrate(bitrate: Long) {
     currentBitrateKbps = (bitrate / 1000L).toInt().coerceAtLeast(0)
-    val congestion = genericStream?.getStreamClient()?.hasCongestion() ?: false
-    bitrateAdapter?.adaptBitrate(bitrate, congestion)
   }
 
   override fun onDisconnect() {
